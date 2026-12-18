@@ -244,6 +244,7 @@ impl Store {
             };
             preset["exe"] = options["exe"].clone();
             preset["durationMinutes"] = options["durationMinutes"].clone();
+            preset["stopAt"] = options["stopAt"].clone();
             preset["visibleWindow"] = json!(
                 payload["visibleWindow"]
                     .as_bool()
@@ -346,6 +347,11 @@ mod tests {
         }));
         assert_eq!(process["preset"]["appId"], "");
         assert_eq!(process["preset"]["durationMinutes"], 20);
+        let clock = store.save_preset(&json!({
+            "method": "process", "name": "Horloge", "exe": "game.exe", "stopAt": "21:45"
+        }));
+        assert_eq!(clock["preset"]["stopAt"], "21:45");
+        assert_eq!(clock["preset"]["durationMinutes"], 0);
         assert!(store.remember(&json!({"id": "old", "name": "Old"})));
         assert!(store.remember(&json!({"id": "old", "name": "New"})));
         let mut loaded = Store::new(dir.clone());

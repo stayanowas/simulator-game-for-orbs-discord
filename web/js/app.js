@@ -37,6 +37,7 @@ const state = {
   loading: false,
   seq: 0,
   selected: null,
+  timerId: null,
   previewTimer: null,
   previewIcon: null,
   previewName: null,
@@ -205,9 +206,158 @@ function artHTML(item, cls = "") {
   return `<div class="${cls}">${icon("grid")}</div>`;
 }
 
+function clockTime(date) {
+  return [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
+function deadlineLabel(date) {
+  const today = date.toDateString() === new Date().toDateString();
+  return t(today ? "timer.today" : "timer.tomorrow", { time: clockTime(date) });
+}
+
+function updateTimerHint(prefix) {
+  const minutes = $("#" + prefix + "Duration");
+  const hint = $("#" + prefix + "TimerHint");
+  if (!minutes || !hint) return;
+  if (minutes.disabled) {
+    const time = $("#" + prefix + "StopAt").value;
+    hint.textContent = time
+      ? t(time <= clockTime(new Date()) ? "timer.tomorrow" : "timer.today", { time })
+      : t("timer.time");
+    return;
+  }
+  const value = Number(minutes.value);
+  if (value === 0 && prefix !== "s") hint.textContent = t("timer.none");
+  else if (Number.isInteger(value) && value >= 1 && value <= 1440)
+    hint.textContent = deadlineLabel(new Date(Date.now() + value * 60000));
+  else hint.textContent = t("timer.invalid");
+}
+
+function setTimerMode(prefix, byClock) {
+  const minutes = $("#" + prefix + "Duration");
+  const clock = $("#" + prefix + "StopAt");
+  if (byClock && !clock.value) clock.value = clockTime(new Date(Date.now() + 15 * 60000));
+  minutes.disabled = byClock;
+  clock.disabled = !byClock;
+  minutes.setCustomValidity("");
+  clock.setCustomValidity("");
+  $("#" + prefix + "MinutesField").classList.toggle("hidden", byClock);
+  clock.classList.toggle("hidden", !byClock);
+  for (const [mode, active] of [["In", !byClock], ["At", byClock]]) {
+    const button = $("#" + prefix + "Mode" + mode);
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  updateTimerHint(prefix);
+}
+
+// The same editor is used by the manual form, game details and active sessions.
+function mountTimer(prefix, timer = {}) {
+  const editing = prefix === "s";
+  const minutes = Number(timer.durationMinutes) || (editing ? 15 : 0);
+  const localTime = timer.stopAt || "";
+  $("#" + prefix + "Schedule").innerHTML = `
+    <div class="schedule field">
+      ${editing ? "" : `<span class="field-label" data-i18n="timer.title">${t("timer.title")}</span>`}
+      <div class="schedule-line">
+        <div class="segmented">
+          <button type="button" id="${prefix}ModeIn" data-i18n="timer.in">${t("timer.in")}</button>
+          <button type="button" id="${prefix}ModeAt" data-i18n="timer.at">${t("timer.at")}</button>
+        </div>
+        <label id="${prefix}MinutesField" class="minutes-field">
+          <input id="${prefix}Duration" type="number" min="${editing ? 1 : 0}" max="1440"
+            step="1" value="${minutes}" required aria-label="${t("timer.minutes")}">
+          <span>min</span>
+        </label>
+        <input id="${prefix}StopAt" type="time" step="60" required class="hidden"
+          value="${esc(localTime)}" aria-label="${t("timer.time")}">
+      </div>
+      <span class="field-hint" id="${prefix}TimerHint" aria-live="polite"></span>
+    </div>`;
+  $("#" + prefix + "ModeIn").onclick = () => setTimerMode(prefix, false);
+  $("#" + prefix + "ModeAt").onclick = () => setTimerMode(prefix, true);
+  for (const id of ["Duration", "StopAt"]) {
+    const field = $("#" + prefix + id);
+    field.oninput = () => {
+      field.setCustomValidity("");
+      updateTimerHint(prefix);
+    };
+  }
+  setTimerMode(prefix, !!timer.stopAt);
+}
+
+function readTimer(prefix) {
+  const duration = $("#" + prefix + "Duration");
+  const clock = $("#" + prefix + "StopAt");
+  const field = duration.disabled ? clock : duration;
+  const minutes = Number(duration.value);
+  const valid = duration.disabled
+    ? /^([01]\d|2[0-3]):[0-5]\d$/.test(clock.value)
+    : duration.value !== "" && Number.isInteger(minutes) && minutes >= (prefix === "s" ? 1 : 0) && minutes <= 1440;
+  field.setCustomValidity(valid ? "" : t("timer.invalid"));
+  if (!field.reportValidity()) return null;
+  return duration.disabled ? { durationMinutes: 0, stopAt: clock.value } : { durationMinutes: minutes };
+}
+
+function openTimer(instanceId) {
+  const session = state.runningGames.find((r) => r.instanceId === instanceId);
+  if (!session) return;
+  state.timerId = instanceId;
+  $("#modalRoot").innerHTML = `
+    <div class="modal-backdrop" id="timerBackdrop">
+      <form class="modal timer-modal" id="timerForm" role="dialog" aria-modal="true" aria-labelledby="timerTitle">
+        <button type="button" class="modal-close" id="timerClose" aria-label="${t("common.close")}">${icon("close")}</button>
+        <h2 id="timerTitle">${t("timer.title")}</h2>
+        <p class="timer-game">${esc(session.name)} · PID ${Number(session.pid)}</p>
+        <div id="sSchedule"></div>
+        <div class="timer-actions">
+          ${session.deadline ? `<button type="button" class="btn btn--ghost" id="removeTimer">${t("timer.remove")}</button>` : ""}
+          <button class="btn btn--primary" type="submit">${icon("clock")}${t("timer.set")}</button>
+        </div>
+      </form>
+    </div>`;
+  mountTimer("s", session);
+  $("#timerClose").onclick = closeModal;
+  $("#timerBackdrop").onclick = (e) => { if (e.target === e.currentTarget) closeModal(); };
+  const form = $("#timerForm");
+  let pending = false;
+  async function save(timer) {
+    if (pending || !timer) return;
+    pending = true;
+    const result = await api("schedule_game", instanceId, timer);
+    pending = false;
+    if (state.timerId !== instanceId) return;
+    if (!result?.ok) {
+      toast(t("toast.error"), result?.message || t("timer.done"), "err");
+      return;
+    }
+    closeModal();
+    state.running = result.running;
+    state.runningGames = result.runningGames;
+    renderNowPlaying();
+    const updated = state.runningGames.find((r) => r.instanceId === instanceId);
+    if (!updated) return;
+    const message = updated.deadline
+      ? deadlineLabel(new Date(updated.deadline * 1000)) : t("timer.removed");
+    toast(message, session.name, "ok");
+  }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    return save(readTimer("s"));
+  };
+  if (session.deadline) $("#removeTimer").onclick = () => save({ durationMinutes: 0 });
+  const input = $(session.stopAt ? "#sStopAt" : "#sDuration");
+  input.focus();
+  if (!session.stopAt) input.select();
+}
+
 function renderNowPlaying() {
   const root = $("#nowPlaying");
   const games = Array.isArray(state.runningGames) ? state.runningGames.slice() : [];
+  if (state.timerId && !games.some((game) => game.instanceId === state.timerId)) {
+    closeModal();
+    toast(t("timer.done"));
+  }
   if (state.running && state.running.kind === "rpc") games.unshift(state.running);
   else if (!games.length && state.running) games.push(state.running);
   $$("[data-play]").forEach((button) => {
@@ -236,8 +386,13 @@ function renderNowPlaying() {
     const detail = isProcess
       ? [r.relativeExe || r.exe, r.pid ? "PID " + r.pid : ""].filter(Boolean).join(" · ")
       : [r.details, r.state].filter(Boolean).join(" · ");
-    const deadline = isProcess && Number(r.durationMinutes) > 0
-      ? (Number(r.started) || 0) + Number(r.durationMinutes) * 60 : 0;
+    const deadline = isProcess ? Number(r.deadline) || (Number(r.durationMinutes) > 0
+      ? (Number(r.started) || 0) + Number(r.durationMinutes) * 60 : 0) : 0;
+    const timerLabel = deadline ? t("timer.end", { time: clockTime(new Date(deadline * 1000)) }) : t("timer.button");
+    const timerButton = isProcess ? `
+      <button class="btn btn--ghost${deadline ? " timer-active" : ""}" data-schedule-game="${esc(r.instanceId)}" aria-label="${esc(timerLabel + " · " + r.name)}">
+        ${icon("clock")}<span>${esc(timerLabel)}</span>
+      </button>` : "";
     const remaining = deadline ? `
       <div class="now-remaining">${esc(t("now.remaining"))} <span data-now-remaining data-deadline="${deadline}">${fmtTime(Math.max(0, deadline - Math.floor(Date.now() / 1000)))}</span></div>` : "";
     const stop = isProcess
@@ -252,10 +407,13 @@ function renderNowPlaying() {
           <div class="now-meta">${esc(detail || (r.appId ? "App ID " + r.appId : (r.exe || "")))}</div>
         </div>
         <div class="now-time-group"><div class="now-timer" data-now-timer data-started="${Number(r.started) || 0}">${fmtTime(elapsed)}</div>${remaining}</div>
-        ${stop}
+        ${timerButton}${stop}
       </div>`;
   }).join("");
 
+  $$("[data-schedule-game]", root).forEach((button) => {
+    button.onclick = () => openTimer(button.dataset.scheduleGame);
+  });
   $$("[data-stop-game]", root).forEach((button) => {
     button.onclick = () => stopGame(button.dataset.stopGame);
   });
@@ -273,6 +431,13 @@ function renderNowPlaying() {
 
 function tickTimer() {
   state.tick++;
+  const minute = Math.floor(Date.now() / 60000);
+  if (state.hintMinute !== minute) {
+    state.hintMinute = minute;
+    if (state.timerId) updateTimerHint("s");
+    if (state.selected?.exe) updateTimerHint("m");
+    if (state.view === "custom") updateTimerHint("p");
+  }
   $$("[data-now-timer]").forEach((timer) => {
     const started = Number(timer.dataset.started) || 0;
     timer.textContent = fmtTime(Math.max(0, Math.floor(Date.now() / 1000) - started));
@@ -506,6 +671,7 @@ function openGame(g) {
               <input id="mState" maxlength="128" placeholder="${t("detail.statePh")}" value="">
             </label>
           </div>
+          ${g.exe ? '<div id="mSchedule"></div>' : ""}
           <div class="detail-actions">
             ${g.exe ? `<button class="btn btn--primary" id="mLaunch">${icon("cpu")}<span>${t("process.launch")}</span></button>` : ""}
             <button class="btn ${g.exe ? "btn--ghost" : "btn--primary"}" id="mPresence">${icon(rpcRunning ? "stop" : "play")}<span>${t(rpcRunning ? "common.stop" : "detail.launch")}</span></button>
@@ -528,10 +694,16 @@ function openGame(g) {
     $("#mFav").style.borderColor = nowFav ? "rgba(255,211,107,.35)" : "";
   };
   const processButton = $("#mLaunch");
-  if (processButton) processButton.onclick = () => launch({
-    method: "process", gameId: g.id, name: g.name, exe: g.exe,
-    icon: g.icon, banner: g.banner,
-  });
+  if (processButton) {
+    mountTimer("m");
+    processButton.onclick = () => {
+      const timer = readTimer("m");
+      if (timer) return launch({
+        method: "process", gameId: g.id, name: g.name, exe: g.exe,
+        icon: g.icon, banner: g.banner, ...timer,
+      });
+    };
+  }
   $("#mPresence").onclick = () => rpcRunning ? stopPresence() : launch({
     method: "rpc", gameId: g.id, appId: g.id, name: g.name,
     details: $("#mDetails").value.trim(), state: $("#mState").value.trim(),
@@ -542,6 +714,7 @@ function openGame(g) {
 function closeModal() {
   $("#modalRoot").innerHTML = "";
   state.selected = null;
+  state.timerId = null;
 }
 
 /* ─────────────────────────── Lancement ─────────────────────────── */
@@ -578,7 +751,7 @@ async function quickLaunch(id) {
   if (!g) return;
   if (g.exe) {
     await launch({ method: "process", gameId: g.id, name: g.name, exe: g.exe, icon: g.icon, banner: g.banner,
-      ...(g.method === "process" ? { durationMinutes: g.durationMinutes || 0, visibleWindow: !!g.visibleWindow } : {}) });
+      ...(g.method === "process" ? { durationMinutes: g.durationMinutes || 0, stopAt: g.stopAt, visibleWindow: !!g.visibleWindow } : {}) });
   } else if (state.running && state.running.kind === "rpc" && String(state.running.gameId) === String(g.id)) {
     await stopPresence();
   } else {
@@ -636,6 +809,8 @@ function openCustomWith(item) {
     $("#pName").value = item.name || "";
     $("#pExe").value = item.relativeExe || item.exe || "";
     $("#pDuration").value = String(item.durationMinutes || 0);
+    $("#pStopAt").value = item.stopAt || "";
+    setTimerMode("p", !!item.stopAt);
     $("#pVisible").checked = !!item.visibleWindow;
     $$("#processForm input").forEach((input) => input.setCustomValidity(""));
     $("#pName").focus();
@@ -747,12 +922,12 @@ function bindCustomForm() {
 function bindProcessForm() {
   const form = $("#processForm");
   if (!form) return;
+  mountTimer("p");
   let busy = false;
   const run = async (save) => {
     if (busy) return;
     const nameInput = $("#pName");
     const exeInput = $("#pExe");
-    const durationInput = $("#pDuration");
     const name = nameInput.value.trim();
     const exe = exeInput.value.trim().replace(/\\/g, "/");
     const parts = exe.split("/");
@@ -760,12 +935,11 @@ function bindProcessForm() {
       parts.every((part) => part && part !== "." && part !== ".." &&
         !/[<>:"|?*\x00-\x1f]/.test(part) && !/[. ]$/.test(part) &&
         !/^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/i.test(part.split(".")[0].trimEnd()));
-    const durationMinutes = Number(durationInput.value);
+    const timer = readTimer("p");
     nameInput.setCustomValidity(name ? "" : t("process.invalid"));
     exeInput.setCustomValidity(validExe ? "" : t("process.invalid"));
-    durationInput.setCustomValidity(Number.isInteger(durationMinutes) && durationMinutes >= 0 && durationMinutes <= 1440 ? "" : t("process.invalid"));
-    if (!form.reportValidity()) return;
-    const payload = { method: "process", name, exe, durationMinutes, visibleWindow: !!$("#pVisible").checked };
+    if (!timer || !form.reportValidity()) return;
+    const payload = { method: "process", name, exe, ...timer, visibleWindow: !!$("#pVisible").checked };
     const buttons = $$("button", form);
     busy = true;
     buttons.forEach((button) => { button.disabled = true; });
@@ -800,7 +974,7 @@ function renderPresets() {
       <div class="preset-art">${p.icon ? `<img src="${esc(p.icon)}" alt="">` : icon("sparkles")}</div>
       <div style="min-width:0">
         <div class="preset-name">${esc(p.name)}</div>
-        <div class="preset-sub">${esc(p.method === "process" ? [p.exe, Number(p.durationMinutes) > 0 ? p.durationMinutes + " min" : ""].filter(Boolean).join(" · ") : (p.details || "App ID " + p.appId))}</div>
+        <div class="preset-sub">${esc(p.method === "process" ? [p.exe, p.stopAt ? t("timer.end", { time: p.stopAt }) : Number(p.durationMinutes) > 0 ? p.durationMinutes + " min" : ""].filter(Boolean).join(" · ") : (p.details || "App ID " + p.appId))}</div>
       </div>
       <div class="preset-actions">
         <button class="iconbtn" data-preset-play="${esc(p.id)}" title="${t("common.launch")}">${icon("play")}</button>
@@ -817,7 +991,7 @@ function renderPresets() {
         btn.disabled = true;
         try {
           await launch({ method: "process", gameId: "preset:" + preset.id, name: preset.name,
-            exe: preset.exe, durationMinutes: Number(preset.durationMinutes) || 0,
+            exe: preset.exe, durationMinutes: Number(preset.durationMinutes) || 0, stopAt: preset.stopAt,
             visibleWindow: !!preset.visibleWindow, icon: preset.icon });
         } finally { btn.disabled = false; }
         return;
@@ -944,6 +1118,7 @@ function applyTheme() {
 
 function syncSettingsUI() {
   const s = state.settings;
+  updateTimerHint("p");
   $$("#langSeg button").forEach((b) => b.classList.toggle("active", b.dataset.lang === (s.lang || "fr")));
   $$("#swatches .swatch").forEach((b) => b.classList.toggle("active", b.dataset.accent === (s.accent || "blurple")));
   const set = (id, value) => { const el = document.getElementById(id); if (el) el.checked = !!value; };
@@ -1103,8 +1278,8 @@ async function boot() {
   state.running = res.running || null;
   state.runningGames = res.runningGames || [];
   state.dataDir = res.dataDir || "";
-  $("#versionTag").textContent = "v" + String(res.version || "3.1").split(".").slice(0, 2).join(".");
-  $("#aboutVersion").textContent = "v" + (res.version || "3.1.0");
+  $("#versionTag").textContent = "v" + String(res.version || "3.2").split(".").slice(0, 2).join(".");
+  $("#aboutVersion").textContent = "v" + (res.version || "3.2.0");
 
   applyTheme();
   applyI18n(document);

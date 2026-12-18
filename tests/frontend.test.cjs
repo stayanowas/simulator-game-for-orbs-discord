@@ -6,6 +6,17 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "web", "js", "app.js"), "utf8");
 
+test("timer labels and stop times render in both languages", () => {
+  const source = fs.readFileSync(path.join(__dirname, "..", "web", "js", "i18n.js"), "utf8");
+  const context = { window: { ORBS_LANG: "fr" } };
+  vm.runInNewContext(source, context);
+  assert.equal(context.t("timer.button"), "Minuteur");
+  assert.equal(context.t("timer.tomorrow", { time: "00:05" }), "Demain à 00:05");
+  context.window.ORBS_LANG = "en";
+  assert.equal(context.t("timer.button"), "Timer");
+  assert.equal(context.t("timer.today", { time: "21:45" }), "Today at 21:45");
+});
+
 test("the WebView bridge matches out-of-order replies and discards late results", async () => {
   const messages = [];
   const window = { ipc: { postMessage: (json) => messages.push(JSON.parse(json)) } };
@@ -47,6 +58,8 @@ function element(dataset = {}) {
       },
     },
     addEventListener(name, callback) { listeners.set(name, callback); },
+    setAttribute(name, value) { this[name] = value; },
+    select() {},
     querySelectorAll(selector) { return queries.get(selector) || []; },
     insertAdjacentHTML(_position, html) { this.innerHTML += html; },
     appendChild(child) { this.children.push(child); },
@@ -86,7 +99,7 @@ function harness({ buttons = [], api = {} } = {}) {
     setTimeout() { return 1; }, clearTimeout() {},
     t(key, vars) { return vars && "count" in vars ? key + ":" + vars.count : key; }, applyI18n() {},
   });
-  vm.runInContext(source + "\n;globalThis.app = { state, boot, renderNowPlaying, fetchPage, bindProcessForm, renderPresets, renderRecents, openCustomWith, quickLaunch, stopAllProcesses, saveSettings, tickTimer };", context);
+  vm.runInContext(source + "\n;globalThis.app = { state, boot, renderNowPlaying, fetchPage, bindProcessForm, renderPresets, renderRecents, openCustomWith, quickLaunch, stopAllProcesses, saveSettings, tickTimer, openTimer, openGame };", context);
   return { ...context.app, nodes, getNode };
 }
 
@@ -281,6 +294,91 @@ test("manual process validation rejects absolute paths, traversal, missing .exe 
   await controls.submit();
   assert.ok(app.getNode("#pName").validityMessage);
   assert.equal(calls.length, 0);
+});
+
+test("a specific local time replaces the duration in process presets", async () => {
+  const calls = [];
+  const app = harness({ api: { save_preset(value) {
+    calls.push(value);
+    return { ok: true, presets: [{ id: "timed", ...value }] };
+  } } });
+  processForm(app);
+  app.getNode("#pModeAt").onclick();
+  const clock = app.getNode("#pStopAt");
+  const save = app.getNode("#saveProcessPreset");
+  clock.value = "25:00";
+  await save.onclick();
+  assert.equal(calls.length, 0);
+  clock.value = "21:40";
+  await save.onclick();
+  assert.equal(calls[0].durationMinutes, 0);
+  assert.equal(calls[0].stopAt, "21:40");
+  app.getNode("#pModeIn").onclick();
+  await save.onclick();
+  assert.equal(calls[1].durationMinutes, 5);
+  assert.equal(calls[1].stopAt, undefined);
+});
+
+test("game details launch a process with the selected stop time", async () => {
+  let payload;
+  const app = harness({ api: {
+    launch(value) { payload = value; return { ok: true, runningGames: [] }; },
+    status() { return { runningGames: [] }; },
+    bootstrap() { return { recents: [] }; },
+  } });
+  app.openGame({ ...game("test"), exe: "game.exe" });
+  app.getNode("#mModeAt").onclick();
+  app.getNode("#mStopAt").value = "00:05";
+  await app.getNode("#mLaunch").onclick();
+  assert.equal(payload.stopAt, "00:05");
+  assert.equal(payload.durationMinutes, 0);
+  assert.equal(payload.method, "process");
+});
+
+test("an active timer can be set, edited and removed for just one instance", async () => {
+  const first = { kind: "process", instanceId: "one", name: "Game", pid: 123, started: 1 };
+  const second = { ...first, instanceId: "two", pid: 456 };
+  const calls = [];
+  const app = harness({ api: {
+    schedule_game(id, timer) {
+      calls.push({ id, ...timer });
+      const deadline = timer.stopAt || timer.durationMinutes ? 1700000000 : null;
+      return { ok: true, runningGames: [{ ...first, ...timer, deadline }, second] };
+    },
+  } });
+  app.state.runningGames = [first, second];
+  const submit = () => app.getNode("#timerForm").onsubmit({ preventDefault() {} });
+  app.openTimer("one");
+  app.getNode("#sDuration").value = "0";
+  await submit();
+  assert.equal(calls.length, 0);
+  app.getNode("#sDuration").value = "2";
+  await submit();
+  assert.match(app.getNode("#nowPlaying").innerHTML, /data-deadline="1700000000"/);
+  app.openTimer("one");
+  app.getNode("#sModeAt").onclick();
+  app.getNode("#sStopAt").value = "23:12";
+  await submit();
+  app.openTimer("one");
+  assert.equal(app.getNode("#sDuration").disabled, true);
+  await app.getNode("#removeTimer").onclick();
+  assert.deepEqual(calls, [
+    { id: "one", durationMinutes: 2 },
+    { id: "one", durationMinutes: 0, stopAt: "23:12" },
+    { id: "one", durationMinutes: 0 },
+  ]);
+  assert.equal(app.state.runningGames[1], second);
+  assert.doesNotMatch(app.getNode("#nowPlaying").innerHTML, /data-deadline/);
+});
+
+test("an expired session closes its timer editor", () => {
+  const app = harness();
+  app.state.runningGames = [{ kind: "process", instanceId: "one", name: "Game", pid: 123 }];
+  app.openTimer("one");
+  app.state.runningGames = [];
+  app.renderNowPlaying();
+  assert.equal(app.state.timerId, null);
+  assert.equal(app.getNode("#modalRoot").innerHTML, "");
 });
 
 test("saving a process preset retains its method, duration and visibility and restores controls", async () => {

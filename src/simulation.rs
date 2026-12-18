@@ -1,6 +1,6 @@
 //! Small, inert session window compiled into Orbs by build.rs.
 #![windows_subsystem = "windows"]
-use std::{io::Read, process, ptr, thread, time::Duration};
+use std::{io::Read, process, ptr, thread};
 
 type Handle = isize;
 type DialogProc = unsafe extern "system" fn(Handle, u32, usize, isize) -> isize;
@@ -163,19 +163,6 @@ fn main() {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() != Some("--orbs-session") {
         return;
-    }
-    let Some(minutes) = args
-        .next()
-        .and_then(|v| v.parse::<u64>().ok())
-        .filter(|v| *v <= 1440)
-    else {
-        return;
-    };
-    if minutes > 0 {
-        thread::spawn(move || {
-            thread::sleep(Duration::from_secs(minutes * 60));
-            process::exit(0);
-        });
     }
     let Some(name) = args.next() else {
         let _ = std::io::stdin().read(&mut [0]);

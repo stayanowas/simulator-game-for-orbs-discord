@@ -517,6 +517,7 @@ impl Catalog {
         item["hasExe"] = json!(!text(&item["exe"]).is_empty());
         item["method"] = json!(method);
         item["durationMinutes"] = json!(snap["durationMinutes"].as_u64().unwrap_or(0));
+        item["stopAt"] = snap["stopAt"].clone();
         item["visibleWindow"] = json!(snap["visibleWindow"] == true);
         item
     }

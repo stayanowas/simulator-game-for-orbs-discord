@@ -81,7 +81,7 @@
     <div class="brand">
       <img class="logo-mark logo-mark--brand" src="assets/orbs-logo.png" alt="" aria-hidden="true">
       <div class="brand-text">
-        <div class="brand-name">Orbs <span class="tag" id="versionTag">v3.1</span></div>
+        <div class="brand-name">Orbs <span class="tag" id="versionTag">v3.2</span></div>
         <div class="brand-sub" data-i18n="brand.sub">Discord Activity Studio</div>
       </div>
     </div>
@@ -276,12 +276,8 @@
             <span class="field-hint" data-i18n="process.exeHint">Nom ou chemin relatif se terminant par .exe, sans chemin complet C:.</span>
           </label>
         </div>
-        <div class="form-row">
-          <label class="field">
-            <span class="field-label" data-i18n="process.duration">Arrêt automatique (minutes)</span>
-            <input id="pDuration" type="number" min="0" max="1440" step="1" value="0" required>
-            <span class="field-hint" data-i18n="process.durationHint">0 = durée illimitée. Chaque processus a sa propre minuterie.</span>
-          </label>
+        <div class="process-options">
+          <div id="pSchedule"></div>
           <label class="process-check"><input id="pVisible" type="checkbox"><span data-i18n="process.visible">Afficher la petite fenêtre du processus</span></label>
         </div>
         <p class="field-hint" data-i18n="process.note">Les processus tournent en parallèle. Leur détection par Discord dépend de son catalogue et de ses réglages.</p>
@@ -518,7 +514,7 @@
     <section class="view" data-view="about">
       <div class="about">
         <img class="logo-mark logo-mark--about" src="assets/orbs-logo.png" alt="" aria-hidden="true">
-        <h1>Orbs <span class="tag" id="aboutVersion">v3.1.0</span></h1>
+        <h1>Orbs <span class="tag" id="aboutVersion">v3.2.0</span></h1>
         <p class="about-tagline" data-i18n="about.tagline">Discord Activity Studio — simule une activité de jeu crédible, pour le fun.</p>
         <div class="about-badges">
           <span class="pill"><svg class="ico"><use href="#i-zap"/></svg>Rich Presence</span>

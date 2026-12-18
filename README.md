@@ -2,7 +2,7 @@
 
 <img src="web/assets/icon-256.png" width="86" align="right" alt="Orbs">
 
-**Orbs 3.1 · Windows x64** &nbsp; [Français](#français) · [English](#english)
+**Orbs 3.2 · Windows x64** &nbsp; [Français](#français) · [English](#english)
 
 [**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
 
@@ -16,7 +16,9 @@ Orbs fonctionne sous Windows 10 et 11 x64 avec [Microsoft Edge WebView2 Runtime]
 
 - **Bibliothèque** · Recherche par nom, alias ou fichier exécutable. Ouvre la fiche d’un jeu pour l’ajouter aux favoris ou choisir un mode d’activité.
 - **Rich Presence** · Personnalise les détails, l’état, l’image et le temps affiché. Orbs communique avec Discord via son canal IPC local. Une seule présence est active à la fois.
-- **Processus** · Lance des sessions indépendantes, avec une fenêtre facultative et une minuterie de 0 à 1 440 minutes. La valeur 0 désactive la minuterie. Arrête une session individuellement ou utilise **Tout arrêter**.
+- **Processus** · Lance des sessions indépendantes, avec une fenêtre facultative. Arrête une session individuellement ou utilise **Tout arrêter**.
+- **Fermeture automatique** · Dans la fiche du jeu ou le formulaire manuel, choisis **Fermer dans** (1 à 1 440 minutes) ou **Fermer à** (heure locale). Laisse 0 minute pour une durée illimitée. Si l’heure est déjà passée, la fermeture est prévue le lendemain.
+- **Minuteur** · Sur la ligne d’une simulation en cours, clique sur **Minuteur**, choisis une durée ou une heure et clique sur **Programmer**. Le décompte démarre à la validation. Clique sur l’heure d’arrêt pour la modifier ou retirer le minuteur. Les autres simulations continuent.
 - **Fenêtres de simulation** · Active « Afficher la petite fenêtre du processus ». Clique sur **—** pour la réduire et laisser la simulation active. Windows distingue les jeux par leur nom et leur icône dans la barre des tâches. Le logo Orbs sert de secours si l’icône du jeu est indisponible. **Arrêter** ou **×** ferme uniquement la session concernée.
 - **Personnalisé** · Enregistre tes configurations et retrouve tes dernières activités dans **Récents**.
 - **Diagnostic** · Consulte l’état de Discord, les canaux IPC, le catalogue et les détections récentes.
@@ -48,6 +50,8 @@ Le fichier obtenu est `target\release\Orbs.exe`. Le script `build.rs` compile le
 [**Download Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) and double-click it on Windows 10 or 11 x64. The [full ZIP](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) includes the same executable, source code, assets and tests. Extract it and open `Orbs\Orbs.exe`. The app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Internet access is needed for the initial catalogue download and artwork. Open the Discord desktop app to use Rich Presence.
 
 Browse games, search by name or executable, save favourites and presets, and manage timed sessions. Rich Presence uses local Discord IPC. Process mode runs a small embedded Rust session program with an optional window. Each session has a separate directory and stops when Orbs closes. Set the duration to 0 for an unlimited session. Discord controls activity detection and quest progress.
+
+In game details or the manual process form, choose **Stop in** (1 to 1,440 minutes) or **Stop at** (local time). A time that has already passed schedules the stop for tomorrow. For a running session, click **Timer**, select a duration or time and click **Set timer**. The countdown starts when you confirm. Click the stop time to change or remove the timer. Other sessions keep running.
 
 Enable **Show the small process window** to identify each game by name and icon in the Windows taskbar. Use **—** to minimise a running session and **Stop** or **×** to end it. Orbs caches Discord game icons locally and uses its own logo when an icon is unavailable.
 

@@ -125,6 +125,7 @@ impl Bridge {
         if info["kind"] == "process" {
             snapshot["exe"] = info["relativeExe"].clone();
             snapshot["durationMinutes"] = info["durationMinutes"].clone();
+            snapshot["stopAt"] = info["stopAt"].clone();
             snapshot["visibleWindow"] = info["visibleWindow"].clone();
         }
         if !self.store.remember(&snapshot) {
@@ -180,6 +181,19 @@ impl Bridge {
         } else {
             "started"
         });
+        answer
+    }
+
+    fn schedule(&mut self, request: &Request) -> Value {
+        let Some(timer) = request.args.get(1).filter(|value| value.is_object()) else {
+            return json!({"ok":false, "code":"invalid_timer"});
+        };
+        let result = self.processes.schedule(request.text(), timer);
+        let mut answer = self.activities();
+        answer["ok"] = json!(result.is_ok());
+        if let Err(message) = result {
+            answer["message"] = json!(message);
+        }
         answer
     }
 
@@ -253,6 +267,7 @@ impl Bridge {
             "get_game" => self.get_game(id),
             "refresh_library" => self.catalog.refresh(),
             "launch" => self.launch(request.first()),
+            "schedule_game" => self.schedule(request),
             "stop_game" | "stop_all_processes" | "stop_presence" => self.stop(request),
             "toggle_favorite" => self.store.toggle_favorite(id),
             "save_preset" => self.store.save_preset(request.first()),
