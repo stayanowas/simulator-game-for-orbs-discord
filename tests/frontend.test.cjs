@@ -1,3 +1,6 @@
+// Lancer ces tests depuis la racine du projet avec node --test tests/frontend.test.cjs.
+// Node exécute le JavaScript de l’application avec des réponses simulées.
+// Les tests de l’interface peuvent ainsi tourner sans ouvrir Orbs ni Discord.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -40,6 +43,8 @@ test("the WebView bridge matches out-of-order replies and discards late results"
   assert.equal((await delayed).code, "timeout");
 });
 
+// Reproduit les propriétés HTML utilisées par les tests. On peut ainsi vérifier
+// le texte affiché, l’état d’un bouton ou la réaction à un clic.
 function element(dataset = {}) {
   const classes = new Set();
   const queries = new Map();
@@ -70,6 +75,8 @@ function element(dataset = {}) {
   };
 }
 
+// Chaque test dispose de ses propres éléments et choisit les réponses de l’API.
+// Le contexte isolé évite qu’un favori ou un minuteur persiste entre deux tests.
 function harness({ buttons = [], api = {} } = {}) {
   const nodes = new Map();
   const getNode = (selector) => {
@@ -103,6 +110,8 @@ function harness({ buttons = [], api = {} } = {}) {
   return { ...context.app, nodes, getNode };
 }
 
+// Le test décide quand chaque recherche se termine. Il peut donc reproduire
+// l’arrivée tardive d’un résultat après une nouvelle saisie, sans attendre.
 function searchHarness() {
   const requests = [];
   const app = harness({ api: {
@@ -235,6 +244,8 @@ test("a reset discards a pending pagination response", async () => {
   assert.equal(app.state.hasMore, false);
 });
 
+// Prépare un formulaire manuel valide. Chaque scénario modifie ensuite
+// seulement le champ à vérifier et envoie le formulaire comme dans l’interface.
 function processForm(app) {
   const form = app.getNode("#processForm");
   const inputs = ["pName", "pExe", "pDuration", "pVisible"].map((id) => app.getNode("#" + id));
@@ -335,6 +346,8 @@ test("game details launch a process with the selected stop time", async () => {
   assert.equal(payload.method, "process");
 });
 
+// Les deux sessions portent volontairement le même nom. Seul l’identifiant
+// de la première doit être envoyé à Rust quand son minuteur change.
 test("an active timer can be set, edited and removed for just one instance", async () => {
   const first = { kind: "process", instanceId: "one", name: "Game", pid: 123, started: 1 };
   const second = { ...first, instanceId: "two", pid: 456 };

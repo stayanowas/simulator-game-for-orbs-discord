@@ -1,4 +1,6 @@
-//! Discord IPC. A single worker owns the active pipe, including during reconnects.
+//! Ce module gère la Rich Presence, l’activité qui apparaît sur le profil Discord.
+//! Orbs communique avec Discord sur le même PC par un canal Windows appelé « tube nommé ».
+//! Un seul fil d’exécution gère ce canal, y compris pendant les reconnexions.
 use chrono::{Local, NaiveDateTime, Utc};
 use serde_json::{Value, json};
 use std::{
@@ -32,6 +34,7 @@ const ROOT: &str = r"\\.\pipe\";
 const HEARTBEAT: Duration = Duration::from_secs(20);
 const MAX_REPLY: usize = 1024 * 1024;
 
+/// Recense les canaux locaux de Discord, de `discord-ipc-0` à `discord-ipc-9`.
 fn pipes() -> Vec<String> {
     let Ok(entries) = fs::read_dir(ROOT) else {
         return Vec::new();
@@ -48,8 +51,11 @@ fn pipes() -> Vec<String> {
     names
 }
 
+/// Discord peut déjà être lancé alors que son canal de communication reste indisponible.
+/// Le diagnostic vérifie donc aussi le nom des processus en cours.
 fn discord_running() -> bool {
-    // SAFETY: the snapshot is closed once, after walking it with a sized entry.
+    // SAFETY: Windows reçoit la taille de la structure avant la première lecture.
+    // Orbs libère la liste une seule fois, même si la recherche aboutit dès le début.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -80,6 +86,8 @@ fn discord_running() -> bool {
     }
 }
 
+/// Déduit la version installée la plus récente des dossiers app-* de Discord.
+/// La comparaison numérique place bien la version 1.10 après la version 1.9.
 fn version() -> Option<String> {
     let base = PathBuf::from(env::var_os("LOCALAPPDATA")?).join("Discord");
     fs::read_dir(base)
@@ -100,6 +108,8 @@ fn version() -> Option<String> {
         })
 }
 
+/// Une réponse peut arriver en plusieurs morceaux. Chaque lecture reprend
+/// au premier octet manquant sans repousser l’heure limite.
 fn read_until(reader: &mut impl Read, mut bytes: &mut [u8], deadline: Instant) -> io::Result<()> {
     while !bytes.is_empty() {
         if Instant::now() >= deadline {
@@ -125,6 +135,8 @@ fn read_until(reader: &mut impl Read, mut bytes: &mut [u8], deadline: Instant) -
     Ok(())
 }
 
+/// Discord attend huit octets avant le contenu du message. Les quatre premiers
+/// indiquent le type de message et les quatre suivants la taille du contenu.
 fn write_frame(pipe: &mut impl Write, opcode: u32, body: &[u8]) -> io::Result<()> {
     let mut frame = Vec::with_capacity(8 + body.len());
     frame.extend_from_slice(&opcode.to_le_bytes());
@@ -133,6 +145,8 @@ fn write_frame(pipe: &mut impl Write, opcode: u32, body: &[u8]) -> io::Result<()
     pipe.write_all(&frame)
 }
 
+/// À la connexion, on attend le signal READY. Ensuite, l’identifiant unique
+/// de chaque commande (`nonce`) permet de reconnaître sa réponse parmi les événements.
 fn reply(pipe: &mut (impl Read + Write), nonce: Option<&str>, deadline: Instant) -> io::Result<()> {
     loop {
         let mut header = [0; 8];
@@ -147,6 +161,8 @@ fn reply(pipe: &mut (impl Read + Write), nonce: Option<&str>, deadline: Instant)
         }
         let mut body = vec![0; length];
         read_until(pipe, &mut body, deadline)?;
+        // Discord peut vérifier la connexion en pleine attente. On répond au
+        // signal de type 3 par un signal de type 4, puis on reprend la lecture.
         match opcode {
             3 => {
                 write_frame(pipe, 4, &body)?;
@@ -193,14 +209,16 @@ fn reply(pipe: &mut (impl Read + Write), nonce: Option<&str>, deadline: Instant)
     }
 }
 
+/// Ouvre un canal local et présente à Discord l’identifiant de l’application
+/// dont on souhaite afficher l’activité.
 fn handshake(name: &str, id: &str, deadline: Instant) -> io::Result<File> {
     let mut pipe = OpenOptions::new()
         .read(true)
         .write(true)
         .security_qos_flags(0) // SECURITY_ANONYMOUS: the pipe only needs application data.
         .open(format!("{ROOT}{name}"))?;
-    // SAFETY: the opened handle stays live, the mode is read-only and optional
-    // remote buffering parameters are null for this local pipe.
+    // SAFETY: le canal et la valeur du mode restent valides pendant l’appel.
+    // Windows accepte des pointeurs nuls pour les options réseau sur ce canal local.
     let ok = unsafe {
         SetNamedPipeHandleState(pipe.as_raw_handle(), &PIPE_NOWAIT, ptr::null(), ptr::null())
     };
@@ -213,6 +231,8 @@ fn handshake(name: &str, id: &str, deadline: Instant) -> io::Result<File> {
     Ok(pipe)
 }
 
+/// Essaie les canaux disponibles dans un délai global de six secondes.
+/// Un identifiant refusé interrompt la recherche dès le premier rejet.
 fn connect(id: &str) -> io::Result<File> {
     let end = Instant::now() + Duration::from_secs(6);
     let mut error = io::Error::new(
@@ -233,6 +253,8 @@ fn connect(id: &str) -> io::Result<File> {
     Err(error)
 }
 
+/// Associe l’activité au processus Orbs. La valeur JSON `null` demande à
+/// Discord de retirer l’activité du profil.
 fn publish(pipe: &mut File, activity: &Value) -> io::Result<()> {
     let nonce = uuid::Uuid::new_v4().to_string();
     let frame = json!({
@@ -249,6 +271,7 @@ fn publish(pipe: &mut File, activity: &Value) -> io::Result<()> {
     )
 }
 
+/// Réutilise la connexion tant qu’elle répond et la rétablit après une coupure.
 fn refresh(pipe: &mut Option<File>, id: &str, activity: &Value) -> io::Result<()> {
     if let Some(current) = pipe {
         match publish(current, activity) {
@@ -263,11 +286,13 @@ fn refresh(pipe: &mut Option<File>, id: &str, activity: &Value) -> io::Result<()
     Ok(())
 }
 
+/// Chaque demande possède son propre canal de réponse pour signaler le résultat à l’interface.
 struct Update {
     activity: Value,
     response: Sender<io::Result<()>>,
 }
 
+/// Regroupe les informations affichées et les moyens de piloter la présence en cours.
 struct Active {
     running: Value,
     updates: Sender<Update>,
@@ -276,6 +301,8 @@ struct Active {
 }
 
 impl Active {
+    /// Vérifie que Discord accepte la première publication avant de lancer
+    /// la mise à jour en arrière-plan.
     fn start(id: String, running: Value, mut activity: Value) -> io::Result<Self> {
         let mut pipe = None;
         refresh(&mut pipe, &id, &activity)?;
@@ -296,12 +323,14 @@ impl Active {
                             let _ = update.response.send(result);
                         }
                         Err(RecvTimeoutError::Timeout) => {
+                            // Sans nouvelle demande pendant 20 secondes, on republie
+                            // la dernière activité acceptée pour détecter les coupures.
                             let _ = refresh(&mut pipe, &id, &activity);
                             status.store(pipe.is_some(), Ordering::Relaxed);
                         }
                         Err(RecvTimeoutError::Disconnected) => {
-                            // Never reconnect to clear a presence. Dropping the sender
-                            // also cancels further retries when Discord is offline.
+                            // La fermeture du canal de commande signale l’arrêt.
+                            // On retire la présence seulement si Discord est encore connecté.
                             return match pipe {
                                 Some(mut pipe) => publish(&mut pipe, &Value::Null),
                                 None => Ok(()),
@@ -327,6 +356,8 @@ fn text<'a>(payload: &'a Value, key: &str, default: &'a str) -> &'a str {
         .unwrap_or(default)
 }
 
+/// Prépare les champs transmis à Discord. On ignore les options vides
+/// et on compte les caractères pour éviter de couper un caractère UTF-8.
 fn build_activity(payload: &Value, started: i64) -> Value {
     let mut activity = json!({
         "details":text(payload, "details", "En jeu").chars().take(128).collect::<String>(),
@@ -348,6 +379,7 @@ fn build_activity(payload: &Value, started: i64) -> Value {
     activity
 }
 
+/// Orbs gère une seule Rich Presence à la fois, indépendamment des fenêtres de simulation.
 pub struct Rpc {
     active: Option<Active>,
 }
@@ -357,6 +389,8 @@ impl Rpc {
         Self { active: None }
     }
 
+    /// Modifie la présence existante pour le même identifiant d’application.
+    /// Un changement d’identifiant demande une nouvelle connexion.
     pub fn launch(
         &mut self,
         payload: &Value,
@@ -371,6 +405,8 @@ impl Rpc {
             .as_i64()
             .unwrap_or(0)
             .clamp(0, 87600);
+        // Discord calcule le temps affiché à partir de l’heure de début.
+        // Le réglage en heures décale cette heure vers le passé.
         let started = Utc::now().timestamp() - hours * 3600;
         let activity = build_activity(payload, started);
         let artwork = |key: &str| {
@@ -406,6 +442,7 @@ impl Rpc {
         Ok(running)
     }
 
+    /// Ferme le canal de commande et attend que le fil d’exécution ait terminé.
     pub fn stop(&mut self) -> Result<(), String> {
         if let Some(active) = self.active.take() {
             drop(active.updates);
@@ -418,6 +455,7 @@ impl Rpc {
         Ok(())
     }
 
+    /// Recalcule le temps écoulé localement pour actualiser le compteur de l’interface.
     pub fn running(&self) -> Option<Value> {
         let mut running = self.active.as_ref()?.running.clone();
         let now = Utc::now().timestamp();
@@ -425,11 +463,13 @@ impl Rpc {
         Some(running)
     }
 
+    /// Décrit la disponibilité du client Discord, même sans présence active.
     pub fn state(&self) -> Value {
         let names = pipes();
         json!({"running":discord_running(), "ipc":!names.is_empty(), "pipes":names, "version":version()})
     }
 
+    /// Indique si Orbs dispose d’une connexion et quel identifiant elle utilise.
     pub fn diagnostics(&self) -> Value {
         let active = self.active.as_ref();
         json!({
@@ -446,7 +486,8 @@ impl Drop for Rpc {
     }
 }
 
-/// Read only the end of Discord's renderer log, returning game names and times.
+/// Pour le diagnostic, lit au plus les deux derniers millions d’octets du journal
+/// local de Discord et limite la recherche aux 30 dernières minutes.
 pub fn recent_detections() -> (Vec<Value>, usize) {
     let Some(dir) = env::var_os("APPDATA") else {
         return Default::default();
@@ -470,6 +511,9 @@ pub fn recent_detections() -> (Vec<Value>, usize) {
     )
 }
 
+/// Compte les changements et renvoie jusqu’à dix détections distinctes.
+/// La clé interne du jeu sert à éliminer les doublons. L’interface reçoit
+/// uniquement le nom et l’heure de chaque détection.
 fn parse_detections(log: &str, cutoff: NaiveDateTime) -> (Vec<Value>, usize) {
     let mut seen = HashSet::new();
     let mut games = Vec::new();

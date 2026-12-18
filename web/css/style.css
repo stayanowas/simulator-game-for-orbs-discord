@@ -6,6 +6,8 @@
 /* ─────────────────────────── Base ─────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Les couleurs, polices et dimensions partagées sont définies ici.
+   Une règle qui utilise var(--text) reprend par exemple la couleur du texte. */
 :root {
   --bg: #08080c;
   --bg-2: #0b0b11;
@@ -30,6 +32,8 @@
   --ease: cubic-bezier(.2, .7, .3, 1);
 }
 
+/* applyTheme() choisit la couleur sur le corps de la page. Chaque pastille
+   des réglages garde sa propre couleur pour prévisualiser les autres thèmes. */
 body.accent-blurple, .swatch.accent-blurple { --accent: #5865F2; --accent-2: #8b5cf6; --accent-rgb: 88, 101, 242; }
 body.accent-violet, .swatch.accent-violet  { --accent: #8b5cf6; --accent-2: #d946ef; --accent-rgb: 139, 92, 246; }
 body.accent-emerald, .swatch.accent-emerald { --accent: #10b981; --accent-2: #2dd4bf; --accent-rgb: 16, 185, 129; }
@@ -82,6 +86,8 @@ body::before {
 .ico--fill { fill: currentColor; stroke: none; }
 
 /* ─────────────────────────── Coquille ─────────────────────────── */
+/* La barre de titre occupe toute la première ligne. Sur la seconde ligne,
+   le menu garde sa largeur et le contenu utilise l’espace restant. */
 .shell {
   position: relative;
   z-index: 1;
@@ -340,6 +346,8 @@ kbd {
   scroll-behavior: smooth;
 }
 
+/* Changer de page déplace la classe active. Les champs saisis dans les
+   sections masquées restent ainsi en mémoire pendant la navigation. */
 .view { display: none; max-width: 1180px; margin: 0 auto; }
 .view.active { display: block; animation: viewIn .32s var(--ease); }
 
@@ -710,6 +718,7 @@ h3 { font-size: 14px; margin: 0; }
 .tab-count { font-size: 10px; color: var(--muted-2); }
 .tab.active .tab-count { color: var(--text-2); }
 
+/* Le nombre de cartes par ligne dépend de la place disponible dans la fenêtre. */
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
@@ -1376,7 +1385,8 @@ button:focus-visible, input:focus-visible {
 .pv-fallback { display: grid; place-items: center; color: rgba(255,255,255,.35); font-size: 22px; font-weight: 800; }
 .pv-fallback .ico { width: 24px; height: 24px; color: rgba(255,255,255,.3); }
 
-/* Process controls remain available while browsing or adding another game. */
+/* Quand la dernière session se termine, la liste vide libère sa place.
+   Les commandes d’une session active restent accessibles sur chaque page. */
 #nowPlaying:empty { display: none; }
 #nowPlaying:not(:empty) { margin-bottom: 20px; }
 #nowPlaying .now + .now { margin-top: 8px; }
@@ -1387,6 +1397,8 @@ button:focus-visible, input:focus-visible {
 .now .btn { flex: none; }
 .now .timer-active { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .45); color: var(--text); }
 .process-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 32px; }
+/* Styles communs au minuteur du formulaire manuel, à celui de la fiche du
+   jeu et à la boîte de dialogue ouverte pendant une simulation. */
 .schedule-line, .minutes-field, .timer-actions { display: flex; align-items: center; gap: 10px; }
 .schedule-line { flex-wrap: wrap; }
 .schedule .segmented button { height: 30px; font-size: 12px; }

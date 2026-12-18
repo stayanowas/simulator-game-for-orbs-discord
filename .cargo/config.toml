@@ -1,2 +1,4 @@
+# Pour Windows x64, la bibliothèque d’exécution C est liée directement à Orbs.exe.
+# L’affichage des pages de l’application utilise toujours WebView2 sur le PC.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]

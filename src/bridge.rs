@@ -1,3 +1,7 @@
+//! Ce module relie l’interface aux fonctions Rust. Pour suivre un bouton,
+//! cherche le nom envoyé par `api(...)` dans `web/js/app.js`, puis retrouve
+//! ce nom dans `Bridge::call` à la fin de ce fichier.
+
 use crate::{
     catalog::Catalog,
     process::Processes,
@@ -10,6 +14,8 @@ use serde_json::{Value, json};
 use std::{collections::VecDeque, ffi::OsStr, os::windows::ffi::OsStrExt, path::PathBuf, ptr};
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
+/// JavaScript envoie un numéro de demande, le nom de l’action et ses arguments.
+/// Ce numéro sert à renvoyer la réponse au bon appel dans l’interface.
 #[derive(Deserialize)]
 pub struct Request {
     pub id: u64,
@@ -18,6 +24,7 @@ pub struct Request {
 }
 
 impl Request {
+    /// Les commandes sans argument, comme `status`, n’ont pas de première valeur.
     pub fn first(&self) -> &Value {
         self.args.first().unwrap_or(&Value::Null)
     }
@@ -27,9 +34,12 @@ impl Request {
     }
 }
 
+/// Demande à Windows d’ouvrir le dossier de données ou un lien autorisé.
+/// Les destinations sont choisies dans `call` avant d’arriver ici.
 fn open(target: &OsStr) -> Value {
     let path: Vec<u16> = target.encode_wide().chain([0]).collect();
-    // Only the application data directory and exact links from the About page are allowed.
+    // ShellExecuteW attend un chemin en UTF-16 terminé par un zéro.
+    // Le tableau reste en mémoire pendant l’appel à Windows.
     let result = unsafe {
         ShellExecuteW(
             ptr::null_mut(),
@@ -43,6 +53,8 @@ fn open(target: &OsStr) -> Value {
     json!({"ok":result as isize > 32})
 }
 
+/// Une même instance conserve le catalogue, les données locales, la connexion
+/// à Discord et les simulations entre deux demandes de l’interface.
 pub struct Bridge {
     dir: PathBuf,
     pub catalog: Catalog,
@@ -64,6 +76,7 @@ impl Bridge {
         }
     }
 
+    /// Garde en mémoire les 40 derniers messages pour l’écran Diagnostic.
     fn log(&mut self, message: &str) {
         if self.log.len() == 40 {
             self.log.pop_front();
@@ -73,12 +86,17 @@ impl Bridge {
             "msg":message.chars().take(500).collect::<String>()}));
     }
 
+    /// `runningGames` contient toutes les simulations encore ouvertes. Pour
+    /// l’activité principale `running`, la présence Discord a priorité sur
+    /// la simulation la plus récente.
     fn activities(&mut self) -> Value {
         let sessions = self.processes.active();
         let running = self.rpc.running().or_else(|| sessions.last().cloned());
         json!({"running":running, "runningGames":sessions})
     }
 
+    /// `bootstrap` demande aussi les réglages et les listes personnelles.
+    /// Les actualisations régulières se contentent de l’état et des compteurs.
     fn status(&mut self, bootstrap: bool) -> Value {
         let mut state = self.activities();
         state["ok"] = json!(true);
@@ -100,6 +118,7 @@ impl Bridge {
         state
     }
 
+    /// Complète la fiche d’un jeu avec ses autres noms et ses exécutables connus.
     fn get_game(&self, id: &str) -> Value {
         let Some(game) = self.catalog.game(id) else {
             return json!({"ok":false, "code":"not_found"});
@@ -112,6 +131,8 @@ impl Bridge {
         item
     }
 
+    /// Mémorise les choix faits au lancement pour la page Récents. Une durée
+    /// sera recalculée au prochain lancement, même si la session a déjà expiré.
     fn remember(&mut self, info: &Value, game: Option<&Value>) {
         let id = info["gameId"]
             .as_str()
@@ -133,6 +154,9 @@ impl Bridge {
         }
     }
 
+    /// En mode processus, Orbs lance son petit programme de simulation.
+    /// En mode Rich Presence, il communique avec l’application Discord locale
+    /// pour afficher ou mettre à jour l’activité du profil.
     fn launch(&mut self, payload: &Value) -> Value {
         let game = payload["gameId"]
             .as_str()
@@ -169,6 +193,8 @@ impl Bridge {
             }
         };
         if process {
+            // On attend que la simulation ait réussi à démarrer avant de
+            // retirer la présence personnalisée éventuellement active.
             let _ = self.rpc.stop();
         }
         self.remember(&info, game.as_ref());
@@ -184,6 +210,8 @@ impl Bridge {
         answer
     }
 
+    /// Le premier argument identifie une session précise, le second décrit
+    /// le minuteur. Deux lancements du même jeu restent indépendants.
     fn schedule(&mut self, request: &Request) -> Value {
         let Some(timer) = request.args.get(1).filter(|value| value.is_object()) else {
             return json!({"ok":false, "code":"invalid_timer"});
@@ -197,6 +225,8 @@ impl Bridge {
         answer
     }
 
+    /// Distingue l’arrêt d’une session, de toutes les simulations ou de la
+    /// présence Discord. L’interface reçoit ensuite la liste actualisée.
     fn stop(&mut self, request: &Request) -> Value {
         let mut count = 0;
         let mut ok = true;
@@ -216,6 +246,8 @@ impl Bridge {
         answer
     }
 
+    /// Prépare le rapport local avec l’état de Discord, du catalogue et des
+    /// sessions. Les détections récentes de jeux sont renvoyées séparément.
     fn diagnostics(&mut self) -> Value {
         let discord = self.rpc.state();
         let rpc = self.rpc.diagnostics();
@@ -255,6 +287,8 @@ impl Bridge {
             "pipes":discord["pipes"], "events":events, "detections":detections, "log":self.log})
     }
 
+    /// Associe chaque commande à sa fonction. Les actions de fenêtre et les
+    /// lectures qui s’exécutent à part sont déjà traitées dans `main.rs`.
     pub fn call(&mut self, request: &Request) -> Value {
         let id = request.text();
         match request.method.as_str() {

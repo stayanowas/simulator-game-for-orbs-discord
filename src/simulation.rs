@@ -1,4 +1,6 @@
-//! Small, inert session window compiled into Orbs by build.rs.
+//! Programme de session compilé par build.rs et lancé par src/process.rs.
+//! Il affiche la petite fenêtre si on le lui demande et attend le signal
+//! de fermeture d’Orbs. Il peut aussi fonctionner sans fenêtre.
 #![windows_subsystem = "windows"]
 use std::{io::Read, process, ptr, thread};
 
@@ -14,6 +16,8 @@ const ICON_SMALL: usize = 0;
 const ICON_BIG: usize = 1;
 const RESOURCE: *const u16 = 1 as *const u16; // MAKEINTRESOURCEW(1)
 
+// Ces déclarations permettent d’appeler directement les fonctions de Windows
+// pour créer la fenêtre et associer au jeu son icône dans la barre des tâches.
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetModuleHandleW(name: *const u16) -> Handle;
@@ -53,12 +57,14 @@ unsafe extern "system" {
     fn PostMessageW(window: Handle, msg: u32, w: usize, l: isize) -> i32;
 }
 
+/// Les fonctions Windows dont le nom finit par W attendent du texte UTF-16 terminé par un zéro.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
 fn set_icons(window: Handle, large: Handle, small: Handle) {
-    // All icons remain live for the lifetime of this single-window process.
+    // L’icône apparaît dans le titre, la barre des tâches et le contenu de la fenêtre.
+    // Windows peut continuer à utiliser les deux tailles pendant toute la session.
     unsafe {
         SendMessageW(window, WM_SETICON, ICON_BIG, large);
         SendMessageW(window, WM_SETICON, ICON_SMALL, small);
@@ -66,6 +72,8 @@ fn set_icons(window: Handle, large: Handle, small: Handle) {
     }
 }
 
+/// Lit la taille puis l’image envoyées par send_icon dans process.rs.
+/// Si l’image manque ou ne peut pas être décodée, le logo Orbs reste en place.
 fn receive_icon(window: Handle, pipe: &mut impl Read) -> std::io::Result<()> {
     let mut length = [0; 4];
     pipe.read_exact(&mut length)?;
@@ -73,7 +81,8 @@ fn receive_icon(window: Handle, pipe: &mut impl Read) -> std::io::Result<()> {
     if !(33..=1_048_576).contains(&size) {
         return Ok(());
     }
-    // Win32 requires DWORD-aligned RT_ICON data. The parent sends a single PNG.
+    // Un tableau de u32 garantit l’alignement sur quatre octets exigé par Windows.
+    // On réserve un mot de plus si les derniers octets du PNG forment un groupe incomplet.
     let mut words = vec![0u32; (size as usize).div_ceil(4)];
     let bytes =
         unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), size as usize) };
@@ -81,7 +90,8 @@ fn receive_icon(window: Handle, pipe: &mut impl Read) -> std::io::Result<()> {
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Ok(());
     }
-    // Decode at both native icon sizes so the title and taskbar stay crisp.
+    // Windows indique deux tailles adaptées à l’écran, une pour la grande icône
+    // et une pour la petite. On décode le PNG aux deux dimensions.
     unsafe {
         let large_size = GetSystemMetrics(11); // SM_CXICON
         let small_size = GetSystemMetrics(49); // SM_CXSMICON
@@ -104,6 +114,7 @@ fn receive_icon(window: Handle, pipe: &mut impl Read) -> std::io::Result<()> {
                 small_size,
                 0,
             );
+            // La fenêtre appliquera les icônes dans son propre fil d’exécution.
             PostMessageW(
                 window,
                 WM_GAME_ICON,
@@ -120,10 +131,13 @@ struct Session {
     english: bool,
 }
 
+// Windows appelle cette fonction à l’ouverture, à la réception de l’icône
+// et quand l’utilisateur clique sur « Arrêter » ou sur la croix.
 unsafe extern "system" fn dialog(window: Handle, message: u32, w: usize, l: isize) -> isize {
     match message {
         WM_INITDIALOG => {
-            // DialogBoxParamW is synchronous. The session lives until it returns.
+            // DialogBoxParamW bloque la fonction main jusqu’à la fermeture de la fenêtre.
+            // Le pointeur vers la session reste donc valide pendant cet appel.
             let session = unsafe { &*(l as *const Session) };
             let (status, stop) = if session.english {
                 ("Simulation running", "Stop")
@@ -139,10 +153,13 @@ unsafe extern "system" fn dialog(window: Handle, message: u32, w: usize, l: isiz
                 let fallback = LoadIconW(GetModuleHandleW(ptr::null()), RESOURCE);
                 set_icons(window, fallback, fallback);
             }
+            // La réception peut attendre jusqu’à la fin de la session si le jeu
+            // n’a pas d’icône. La fenêtre doit rester utilisable pendant ce temps.
             thread::spawn(move || {
                 let mut pipe = std::io::stdin().lock();
                 let _ = receive_icon(window, &mut pipe);
-                // The pipe closes on Stop, on timeout or if the parent exits.
+                // Le canal se ferme sur demande d’arrêt, à l’échéance du minuteur
+                // ou à la fermeture de l’application principale.
                 let _ = pipe.read(&mut [0]);
                 process::exit(0);
             });
@@ -164,6 +181,8 @@ fn main() {
     if args.next().as_deref() != Some("--orbs-session") {
         return;
     }
+    // Pour une session sans fenêtre, Orbs omet le nom et n’envoie aucune icône.
+    // La lecture attend alors simplement que le canal se ferme.
     let Some(name) = args.next() else {
         let _ = std::io::stdin().read(&mut [0]);
         return;
@@ -176,7 +195,8 @@ fn main() {
         "Orbs.Simulation.{}",
         args.next().unwrap_or_default()
     ));
-    // A distinct taskbar group for each game, even when two games use the same executable name.
+    // Dans la barre des tâches, Windows peut distinguer deux jeux dont les
+    // exécutables portent le même nom grâce à cet identifiant propre au jeu.
     unsafe {
         SetProcessDPIAware();
         SetCurrentProcessExplicitAppUserModelID(app_id.as_ptr());

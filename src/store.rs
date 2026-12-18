@@ -1,3 +1,7 @@
+//! Orbs garde les préférences, favoris, activités récentes et configurations
+//! dans des fichiers JSON séparés sous `%LOCALAPPDATA%\Orbs`. Le démarrage
+//! automatique dépend aussi du registre Windows de l’utilisateur courant.
+
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
@@ -11,6 +15,8 @@ const MAX_RECENTS: usize = 24;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "Orbs";
 
+/// Copie en mémoire des données utilisées par l’interface. Les modifications
+/// sont appliquées ici après la réussite de la sauvegarde correspondante.
 pub struct Store {
     dir: PathBuf,
     pub settings: Value,
@@ -19,6 +25,9 @@ pub struct Store {
     pub presets: Vec<Value>,
 }
 
+/// Accepte aussi les fichiers qui commencent par une marque UTF-8 (BOM).
+/// Si le fichier manque ou est illisible, l’appelant reçoit `null` et peut
+/// choisir une liste vide ou les réglages par défaut.
 fn read_json(path: &Path) -> Value {
     fs::read_to_string(path)
         .ok()
@@ -26,6 +35,8 @@ fn read_json(path: &Path) -> Value {
         .unwrap_or(Value::Null)
 }
 
+/// Écrit d’abord dans un fichier temporaire du même dossier. L’ancienne
+/// version reste disponible si l’écriture du nouveau JSON échoue.
 pub(crate) fn write_json(dir: &Path, name: &str, data: &Value) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     let temp = dir.join(format!(".{name}.{}.tmp", Uuid::new_v4()));
@@ -38,7 +49,7 @@ pub(crate) fn write_json(dir: &Path, name: &str, data: &Value) -> io::Result<()>
         serde_json::to_writer(&mut writer, data)?;
         writer.flush()?;
         writer.get_ref().sync_all()?;
-        // Windows needs the temporary file closed before replacement.
+        // On ferme le fichier avant de demander à Windows de le renommer.
         drop(writer);
         fs::rename(&temp, dir.join(name))
     })();
@@ -52,6 +63,8 @@ fn save_failed(message: &str) -> Value {
     json!({"ok": false, "code": "save_failed", "message": message})
 }
 
+/// Part des valeurs par défaut et vérifie chaque option séparément. Ainsi,
+/// une hauteur de fenêtre invalide ne fait pas perdre la largeur ni la langue.
 fn validated_settings(raw: &Value) -> Value {
     let mut settings = json!({
         "lang": "fr",
@@ -102,7 +115,9 @@ fn validated_settings(raw: &Value) -> Value {
     settings
 }
 
-// Older versions may have stored Discord snowflakes as JSON numbers.
+// Les anciennes versions pouvaient enregistrer les identifiants Discord
+// comme des nombres. Les convertir en texte évite de perdre des chiffres
+// lorsque JavaScript lit de très grands identifiants.
 fn identifier(value: &Value) -> Option<String> {
     match value {
         Value::String(s) if !s.is_empty() => Some(s.clone()),
@@ -111,6 +126,8 @@ fn identifier(value: &Value) -> Option<String> {
     }
 }
 
+/// Récupère les entrées de l’historique ou des presets dont l’identifiant
+/// est lisible. Une entrée abîmée ne bloque pas la lecture des suivantes.
 fn load_records(path: &Path) -> Vec<Value> {
     let Value::Array(items) = read_json(path) else {
         return Vec::new();
@@ -128,6 +145,7 @@ fn load_records(path: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// Vérifie si Windows possède une entrée de démarrage pour Orbs.
 pub fn startup_enabled() -> bool {
     RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey(RUN_KEY)
@@ -135,6 +153,8 @@ pub fn startup_enabled() -> bool {
         .is_ok()
 }
 
+/// Ajoute le chemin de l’exécutable actuel au démarrage de la session Windows
+/// ou retire uniquement l’entrée Orbs si l’utilisateur désactive cette option.
 fn set_startup(enabled: bool) -> io::Result<()> {
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN_KEY)?;
     if enabled {
@@ -149,6 +169,8 @@ fn set_startup(enabled: bool) -> io::Result<()> {
 }
 
 impl Store {
+    /// Au démarrage, conserve l’ordre des favoris en retirant les doublons
+    /// et limite l’historique aux 24 entrées les plus récentes.
     pub fn new(dir: PathBuf) -> Self {
         let mut seen = HashSet::new();
         let favorites = read_json(&dir.join("favorites.json"))
@@ -169,6 +191,7 @@ impl Store {
         }
     }
 
+    /// Le même bouton ajoute le jeu en tête des favoris ou le retire de la liste.
     pub fn toggle_favorite(&mut self, id: &str) -> Value {
         if id.is_empty() {
             return json!({"ok": false});
@@ -188,6 +211,8 @@ impl Store {
         json!({"ok": true, "fav": active, "count": self.favorites.len()})
     }
 
+    /// Un nouveau lancement remplace l’entrée précédente du même identifiant
+    /// et la fait remonter en tête de la page Récents.
     pub fn remember(&mut self, snapshot: &Value) -> bool {
         let mut recents = self.recents.clone();
         recents.retain(|old| old["id"] != snapshot["id"]);
@@ -200,6 +225,7 @@ impl Store {
         true
     }
 
+    /// Efface uniquement l’historique local des lancements.
     pub fn clear_history(&mut self) -> Value {
         if write_json(&self.dir, "recents.json", &json!([])).is_err() {
             return save_failed("Impossible d’effacer l’historique.");
@@ -208,6 +234,9 @@ impl Store {
         json!({"ok": true})
     }
 
+    /// Un preset est une configuration que l’on peut relancer. Une présence
+    /// exige un identifiant Discord. Une simulation utilise les mêmes règles
+    /// de validation du nom et du minuteur que lors d’un lancement manuel.
     pub fn save_preset(&mut self, payload: &Value) -> Value {
         let name = payload["name"].as_str().unwrap_or_default().trim();
         if name.is_empty() {
@@ -261,6 +290,7 @@ impl Store {
         json!({"ok": true, "preset": preset, "presets": self.presets})
     }
 
+    /// Supprime le preset par son identifiant, même si plusieurs portent le même nom.
     pub fn delete_preset(&mut self, id: &str) -> Value {
         let mut presets = self.presets.clone();
         presets.retain(|p| p["id"] != id);
@@ -271,6 +301,8 @@ impl Store {
         json!({"ok": true, "presets": self.presets})
     }
 
+    /// L’interface peut envoyer un seul réglage. On le combine avec les autres
+    /// avant de vérifier puis d’enregistrer l’ensemble.
     pub fn save_settings(&mut self, patch: &Value) -> Value {
         let mut merged = self.settings.clone();
         if let Some(fields) = patch.as_object() {
@@ -286,7 +318,8 @@ impl Store {
                 "Impossible d’enregistrer les réglages. Vérifie l’accès au dossier de données.",
             );
         }
-        // Only an explicit change to the startup switch should alter the Run key.
+        // Seule une demande explicite touche au démarrage Windows. Si le
+        // registre refuse le changement, on tente de restaurer le JSON précédent.
         if let Some(enabled) = patch["start_with_windows"].as_bool()
             && set_startup(enabled).is_err()
         {
@@ -297,6 +330,7 @@ impl Store {
         json!({"ok": true, "settings": self.settings, "startup": startup_enabled()})
     }
 
+    /// À la fermeture, conserve une taille suffisante pour afficher les commandes.
     pub fn save_window_size(&mut self, width: i64, height: i64) -> Value {
         let mut settings = self.settings.clone();
         settings["window"] = json!({

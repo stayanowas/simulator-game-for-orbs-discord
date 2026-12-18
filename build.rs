@@ -1,3 +1,6 @@
+//! Cargo exécute ce script avant de compiler Orbs. Il prépare les icônes Windows
+//! et compile le programme de simulation que src/process.rs intègre à Orbs.exe.
+//! L’utilisateur peut ainsi télécharger un seul fichier pour lancer l’application.
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {
@@ -9,12 +12,14 @@ fn main() {
     fs::write(&path, &icons).unwrap();
     println!("cargo:rustc-link-arg-bin=Orbs={}", path.display());
 
+    // La simulation reprend l’icône d’Orbs et ajoute le modèle de sa petite fenêtre.
     let mut helper_resources = icons;
     resource(&mut helper_resources, 5, 1, &session_dialog());
     let helper_path = out.join("session.res");
     fs::write(&helper_path, helper_resources).unwrap();
 
-    // Build the small, independent session process with the same target as Orbs.
+    // On compile simulation.rs séparément pour la même architecture que l’application.
+    // Cargo indique dans OUT_DIR où placer le programme obtenu.
     let mut compiler = Command::new(env::var_os("RUSTC").unwrap());
     compiler
         .args([
@@ -43,7 +48,8 @@ fn main() {
     );
 }
 
-// Standard Win32 DLGTEMPLATE in dialog units, scaled by the system font.
+/// Construit le modèle de fenêtre Win32 (DLGTEMPLATE). Les coordonnées sont
+/// exprimées en unités de dialogue, dont la taille dépend de la police choisie.
 fn session_dialog() -> Vec<u8> {
     const WS_CAPTION: u32 = 0x00c00000;
     const WS_SYSMENU: u32 = 0x00080000;
@@ -57,12 +63,15 @@ fn session_dialog() -> Vec<u8> {
     const SS_NOPREFIX: u32 = 0x80;
     const SS_ENDELLIPSIS: u32 = 0x4000;
     const DEFAULT_BUTTON: u32 = 0x10001; // WS_TABSTOP | BS_DEFPUSHBUTTON
+    // Le dernier nombre de chaque ligne identifie un élément dans simulation.rs.
+    // Dans l’ordre, on trouve l’icône, le nom du jeu, son état et le bouton d’arrêt.
     let controls = [
         (STATIC, SS_ICON, [12, 12, 24, 24], 100),
         (STATIC, SS_NOPREFIX | SS_ENDELLIPSIS, [40, 11, 140, 13], 101),
         (STATIC, SS_NOPREFIX, [40, 25, 140, 13], 102),
         (BUTTON, DEFAULT_BUTTON, [123, 46, 57, 16], 1),
     ];
+    // WS_MINIMIZEBOX ajoute le bouton qui réduit la fenêtre sans arrêter la simulation.
     let style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | DS_CENTER | DS_SETFONT;
     let mut data = style.to_le_bytes().to_vec();
     data.extend(WS_EX_APPWINDOW.to_le_bytes());
@@ -86,7 +95,8 @@ fn session_dialog() -> Vec<u8> {
     data
 }
 
-// Emit Win32 .res records directly, so the build also works with rust-lld and no rc.exe.
+/// Ajoute directement une ressource au format Windows .res, avec son type,
+/// son identifiant et son contenu. La compilation peut ainsi se passer de rc.exe.
 fn resource(output: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
     output.extend((data.len() as u32).to_le_bytes());
     output.extend(32_u32.to_le_bytes());
@@ -97,6 +107,9 @@ fn resource(output: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
     output.resize(output.len().next_multiple_of(4), 0);
 }
 
+/// Un fichier .ico peut contenir plusieurs tailles de la même image.
+/// Chaque image devient une ressource et le groupe final permet à Windows
+/// de choisir la plus adaptée à l’emplacement où il affiche l’icône.
 fn icon_resources(ico: &[u8]) -> Vec<u8> {
     let count = u16::from_le_bytes([ico[4], ico[5]]);
     let mut records = Vec::new();

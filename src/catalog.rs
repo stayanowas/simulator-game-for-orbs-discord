@@ -1,3 +1,6 @@
+//! Ce module construit la bibliothèque à partir du catalogue de Discord.
+//! Orbs garde une copie sur le PC pour les recherches hors ligne et prépare
+//! les fiches, les illustrations et les icônes des fenêtres de simulation.
 use crate::store::write_json;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -22,6 +25,8 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap_or("").trim()
 }
 
+/// Les anciens fichiers et l’API peuvent représenter le même identifiant
+/// par un nombre ou par du texte. On les compare toujours sous forme de texte.
 fn identifier(value: &Value) -> Option<String> {
     if let Some(number) = value.as_u64() {
         return Some(number.to_string());
@@ -30,6 +35,8 @@ fn identifier(value: &Value) -> Option<String> {
     (!id.is_empty()).then(|| id.to_owned())
 }
 
+/// Pour la recherche, « Été » et « ete » deviennent identiques.
+/// La fiche conserve le titre original avec sa casse et ses accents.
 fn normalize(value: &str) -> String {
     value
         .trim()
@@ -43,6 +50,8 @@ fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
+/// Extrait les informations utiles d’une application du catalogue.
+/// Un jeu sans exécutable Windows reste disponible pour la Rich Presence.
 fn parse_game(app: &Value) -> Option<Value> {
     let name = text(&app["name"]);
     if name.is_empty() {
@@ -58,6 +67,8 @@ fn parse_game(app: &Value) -> Option<Value> {
             Some((file, exe["is_launcher"] == true))
         })
         .collect();
+    // On privilégie le jeu lui-même, puis un nom sans dossier.
+    // Si plusieurs fichiers restent à égalité, le nom le plus court l’emporte.
     let preferred = executables
         .iter()
         .min_by_key(|(file, launcher)| {
@@ -94,8 +105,9 @@ fn icon_url(game: &Value, size: u16) -> Option<String> {
     Some(format!("{APP_ICONS}{id}/{icon}.png?size={size}"))
 }
 
-// Only retain a numeric application ID and a Discord asset hash. A preset can
-// contain an arbitrary string, so never give its original URL to the HTTP client.
+// Une configuration enregistrée peut contenir une adresse arbitraire.
+// On vérifie le domaine de Discord et on garde seulement l’identifiant numérique
+// et l’empreinte de l’image pour reconstruire l’adresse du téléchargement.
 fn icon_path(url: &str) -> Option<&str> {
     static PATH: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"\A([0-9]{10,20}/(?:a_)?[0-9a-f]{32}\.png)(?:\?size=[0-9]{1,4})?\z").unwrap()
@@ -107,6 +119,8 @@ fn icon_path(url: &str) -> Option<&str> {
     )
 }
 
+/// Contrôle la taille du fichier, les marques de début et de fin du PNG
+/// et les dimensions avant de transmettre l’image à la fenêtre Windows.
 fn read_icon(reader: impl Read) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     reader
@@ -124,6 +138,8 @@ fn read_icon(reader: impl Read) -> Option<Vec<u8>> {
     ((1..=512).contains(&width) && (1..=512).contains(&height)).then_some(bytes)
 }
 
+/// Cherche d’abord l’icône sur le disque. Si elle manque ou semble invalide,
+/// Orbs demande une copie à Discord sans suivre de redirection.
 pub fn session_icon(url: &str, data_dir: &Path) -> Option<Vec<u8>> {
     let path = icon_path(url)?;
     let dir = data_dir.join("icons");
@@ -145,8 +161,8 @@ pub fn session_icon(url: &str, data_dir: &Path) -> Option<Vec<u8>> {
         return None;
     }
     let bytes = read_icon(response.into_reader())?;
-    // The icon hash changes with the image. Publish only a complete file, even
-    // when several sessions launch at the same time or the cache is read-only.
+    // Le fichier temporaire évite qu’une autre session lise une image incomplète.
+    // Même si le cache est en lecture seule, l’image reste disponible en mémoire.
     let temp = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
     if fs::create_dir_all(&dir).is_ok()
         && let Ok(mut file) = fs::File::create_new(&temp)
@@ -160,6 +176,8 @@ pub fn session_icon(url: &str, data_dir: &Path) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Utilise les illustrations de Steam si le jeu a un identifiant Steam.
+/// Sinon, la fiche reprend l’icône de Discord quand elle existe.
 fn artwork(game: &Value, path: &str, fallback_size: u16) -> Option<String> {
     let steam = text(&game["steam_id"]);
     if steam.is_empty() {
@@ -177,7 +195,8 @@ fn now() -> f64 {
         .as_secs_f64()
 }
 
-// Keep the v3 JSON format so users can open their old library offline.
+/// Lit le cache JSON au format v3, y compris les anciens fichiers avec une
+/// marque UTF-8 initiale. Une copie de plus de sept jours reste utile hors ligne.
 fn read_cache(path: &Path) -> Option<(Vec<Value>, bool)> {
     if fs::metadata(path).ok()?.len() > MAX_BYTES as u64 {
         return None;
@@ -198,7 +217,8 @@ fn read_cache(path: &Path) -> Option<(Vec<Value>, bool)> {
 
 fn write_cache(dir: &Path, games: &mut Vec<Value>) -> io::Result<()> {
     let mut payload = json!({"version": CACHE_VERSION, "fetched_at": now(), "count": games.len()});
-    // Move the array in and back to avoid cloning tens of thousands of games.
+    // On déplace la liste dans le document JSON le temps de l’écriture,
+    // puis on la récupère pour éviter de copier des milliers de fiches.
     payload["games"] = Value::Array(std::mem::take(games));
     let result = write_json(dir, CACHE_FILE, &payload);
     if let Value::Array(entries) = payload["games"].take() {
@@ -213,6 +233,9 @@ fn client_builder() -> Result<ureq::AgentBuilder, native_tls::Error> {
         .user_agent(USER_AGENT))
 }
 
+/// Télécharge la liste des applications détectables par Discord.
+/// La lecture par blocs permet de signaler la progression et de limiter
+/// la taille reçue même si le serveur ne précise pas la taille totale.
 fn download(progress: impl Fn(f64)) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
     let response = client_builder()?
         .build()
@@ -254,6 +277,7 @@ fn download(progress: impl Fn(f64)) -> Result<Vec<Value>, Box<dyn std::error::Er
     Ok(games)
 }
 
+/// Conserve le titre, les alias et les noms de fichiers sous une forme prête à rechercher.
 struct Entry {
     game: Value,
     name: String,
@@ -275,6 +299,8 @@ impl Entry {
         }
     }
 
+    /// Classe d’abord les titres exacts, puis les débuts de titre, les autres
+    /// parties du titre et enfin les correspondances par alias ou exécutable.
     fn rank(&self, query: &str) -> (u8, &str) {
         let priority = if self.name == query {
             0
@@ -300,6 +326,8 @@ struct Library {
 }
 
 impl Library {
+    /// Associe chaque identifiant à une position dans la liste. Ouvrir une fiche
+    /// ou retrouver un favori évite ainsi de parcourir tout le catalogue.
     fn build(games: Vec<Value>, source: &'static str) -> Self {
         let mut by_id = HashMap::with_capacity(games.len());
         let mut entries = Vec::with_capacity(games.len());
@@ -323,6 +351,8 @@ impl Library {
     }
 }
 
+/// Les copies de ce gestionnaire partagent la bibliothèque en mémoire.
+/// Un verrou protège les données pendant leur consultation et leur mise à jour.
 #[derive(Clone)]
 pub struct Catalog {
     data_dir: PathBuf,
@@ -341,6 +371,8 @@ impl Catalog {
         catalog
     }
 
+    /// Lance le chargement en arrière-plan et évite les téléchargements simultanés
+    /// si plusieurs demandes arrivent avant la fin du premier chargement.
     fn start(&self, force: bool) -> Value {
         let mut library = self.library.lock().unwrap();
         if library.loading {
@@ -355,6 +387,8 @@ impl Catalog {
         json!({"ok": true})
     }
 
+    /// Au démarrage, cherche une copie récente dans Orbs ou dans l’ancien
+    /// dossier DiscordFakeGame. Un rafraîchissement manuel tente d’abord le réseau.
     fn load(&self, force: bool) {
         let cache_path = self.data_dir.join(CACHE_FILE);
         let cached = if force {
@@ -386,6 +420,8 @@ impl Catalog {
                 *self.library.lock().unwrap() = ready;
             }
             Err(error) => {
+                // Une panne ne doit pas effacer une bibliothèque déjà ouverte.
+                // Si la liste est vide, on tente de récupérer la copie du disque.
                 let fallback = cached
                     .or_else(|| read_cache(&cache_path))
                     .map(|(games, _)| Library::build(games, "cache"));
@@ -406,6 +442,8 @@ impl Catalog {
         }
     }
 
+    /// L’interface peut afficher les jeux en cache et signaler en même temps
+    /// l’échec de la dernière mise à jour.
     pub fn state(&self) -> Value {
         let library = self.library.lock().unwrap();
         let state = if library.loading {
@@ -433,6 +471,8 @@ impl Catalog {
             .map(|entry| entry.game.clone())
     }
 
+    /// Choisit l’icône de la simulation en donnant priorité à la fiche du catalogue,
+    /// puis à l’adresse fournie par la configuration enregistrée.
     pub fn session_icon_url(&self, payload: &Value, game: Option<&Value>) -> Option<String> {
         let supplied = text(&payload["icon"]);
         let canonical = game.map(|item| text(&item["icon"])).unwrap_or("");
@@ -441,13 +481,13 @@ impl Catalog {
                 return Some(format!("{APP_ICONS}{path}?size=128"));
             }
         }
-        // A known game with no artwork must not inherit another game's icon.
+        // Pour un jeu identifié sans image, on garde le logo de secours d’Orbs.
         if game.is_some() {
             return None;
         }
 
-        // Manual sessions and legacy presets have no catalogue ID. Prefer exact
-        // titles and paths over executable basenames shared by several games.
+        // Sans identifiant, le titre exact et le chemin complet permettent
+        // de distinguer les jeux qui utilisent le même nom de fichier.
         let name = normalize(text(&payload["name"]));
         let exe = text(&payload["exe"]).replace('\\', "/");
         let basename = exe.rsplit('/').next().unwrap_or("");
@@ -482,12 +522,14 @@ impl Catalog {
                 best = score;
                 selected = Some(&entry.game);
             } else if score == best {
+                // En cas d’égalité, on évite d’attribuer l’icône d’un autre jeu.
                 selected = None;
             }
         }
         icon_url(selected?, 128).filter(|url| icon_path(url).is_some())
     }
 
+    /// Réunit les données du catalogue et les favoris locaux dans une fiche pour l’interface.
     pub fn item(&self, game: &Value, favorites: &[String]) -> Value {
         let exe = &game["preferred_executable"];
         json!({
@@ -499,6 +541,8 @@ impl Catalog {
         })
     }
 
+    /// Actualise la fiche d’une activité récente tout en conservant ses options
+    /// de lancement. L’historique suffit si le jeu a disparu du catalogue.
     fn recent(&self, library: &Library, snap: &Value, favorites: &[String]) -> Value {
         let id = text(&snap["id"]);
         let mut item = match library.lookup(id) {
@@ -522,6 +566,8 @@ impl Catalog {
         item
     }
 
+    /// Filtre l’onglet choisi et renvoie seulement la page demandée.
+    /// L’onglet Récents conserve l’ordre de l’historique et recherche par titre.
     pub fn search(&self, args: &[Value], favorites: &[String], recents: &[Value]) -> Value {
         let query = normalize(args.first().map(text).unwrap_or(""));
         let tab = args.get(1).map(text).unwrap_or("all");
@@ -568,6 +614,9 @@ impl Catalog {
         page(entries.len(), items)
     }
 
+    /// Retrouve le nom et les images à partir d’un identifiant d’application.
+    /// Si le catalogue ne connaît pas cet identifiant, on consulte la fiche
+    /// publique de Discord et on garde le résultat en mémoire pour les prochains appels.
     pub fn resolve(&self, id: &str) -> Value {
         let id = id.trim();
         let missing = json!({"ok": true, "found": false});

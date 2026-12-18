@@ -1,4 +1,6 @@
-//! Read-only, on-demand inspection of the Quest Home accessibility labels.
+//! À la demande de l’utilisateur, Orbs lit les libellés visibles de la page Quêtes
+//! déjà ouverte dans Discord. Le résultat dépend de ce que Windows peut lire à l’écran.
+//! Cette lecture ne modifie ni la progression des quêtes ni le solde d’Orbs.
 use regex::Regex;
 use serde_json::{Value, json};
 use std::{
@@ -12,8 +14,9 @@ use std::{
 };
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
-// Windows PowerShell ships with the .NET UI Automation client. This script
-// is compiled into Orbs and accepts no commands or paths from the webview.
+// Windows expose le texte des éléments de l’interface aux outils d’accessibilité.
+// Ce script PowerShell intégré repère la rubrique Quêtes dans les fenêtres de Discord
+// et renvoie ses libellés en JSON. L’interface d’Orbs ne lui fournit ni commande ni chemin.
 const READ_QUEST_HOME: &str = r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -53,6 +56,8 @@ if ($found) { @{ok=$false; code='quest_home_not_visible'} | ConvertTo-Json -Comp
 else { @{ok=$false; code='discord_window_not_found'} | ConvertTo-Json -Compress }
 "#;
 
+/// Lance le lecteur Windows sans ouvrir de console. Au bout de douze secondes,
+/// Orbs arrête le lecteur si celui-ci ne répond toujours pas.
 fn labels() -> Result<Value, &'static str> {
     const FAILED: &str = "uia_unavailable";
     let exe = PathBuf::from(env::var_os("SystemRoot").ok_or(FAILED)?)
@@ -73,7 +78,8 @@ fn labels() -> Result<Value, &'static str> {
         .spawn()
         .map_err(|_| FAILED)?;
     let stdout = child.stdout.take().ok_or(FAILED)?;
-    // Drain while waiting so larger pages cannot fill the stdout pipe and hang.
+    // On lit la sortie pendant que PowerShell écrit. Sur une page très remplie,
+    // attendre la fin du script avant de lire pourrait bloquer les deux programmes.
     let reader = thread::spawn(move || {
         let mut bytes = Vec::new();
         stdout
@@ -102,6 +108,8 @@ fn labels() -> Result<Value, &'static str> {
     serde_json::from_slice(&bytes).map_err(|_| FAILED)
 }
 
+/// Renvoie les informations reconnues ou un code qui permet à l’interface
+/// de distinguer une page masquée, un client absent et un échec de lecture.
 pub fn snapshot() -> Value {
     match labels() {
         Ok(raw) if raw["ok"] == true => {
@@ -118,6 +126,8 @@ pub fn snapshot() -> Value {
     }
 }
 
+/// Repère le solde avant ou après le mot « Orbs », puis cherche les états
+/// en français ou en anglais. Chaque titre ne compte qu’une fois.
 fn parse(lines: &[&str]) -> Value {
     let balance_re =
         Regex::new(r"(?i)\b(\d[\d\p{Zs},.]*)\s+Orbs?\b|\bOrbs?\s*[:：]?\s*(\d[\d\p{Zs},.]*)")
@@ -138,7 +148,7 @@ fn parse(lines: &[&str]) -> Value {
         };
         let rest = status_re.replace_all(line, "");
         let mut title = rest.trim_matches([' ', '-', ':', '·', '—']);
-        // Some providers expose a title and status as separate adjacent labels.
+        // Si un libellé contient seulement l’état, le titre peut se trouver juste avant.
         if title.is_empty() && i > 1 && lines[i - 1].chars().count() < 140 {
             let previous = lines[i - 1];
             if !status_re.is_match(previous) && !balance_re.is_match(previous) {

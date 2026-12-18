@@ -2,6 +2,9 @@
    Orbs — logique de l'interface
    ═══════════════════════════════════════════════════════════════════ */
 
+// Pour suivre le démarrage, partir de start() en fin de fichier. Les fonctions
+// bind… associent les actions aux boutons. Les fonctions render… actualisent les vues.
+// $ trouve le premier élément HTML correspondant au sélecteur, $$ les trouve tous.
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -17,6 +20,8 @@ window.addEventListener("error", (event) => {
 }, true);
 window.addEventListener("unhandledrejection", (event) => api("debug_log", String(event.reason)));
 
+// Les vues partagent cette copie des données reçues de Rust. Elle conserve aussi
+// les choix temporaires de navigation, la recherche et la fenêtre de dialogue ouverte.
 const state = {
   ready: false,
   settings: {},
@@ -26,6 +31,8 @@ const state = {
   presets: [],
   discord: { running: false, ipc: false, pipes: [] },
   library: { state: "loading", count: 0, progress: 0 },
+  // running désigne la présence Discord ou, à défaut, la dernière simulation active.
+  // runningGames contient toutes les simulations, y compris celles d’un même jeu.
   running: null,
   runningGames: [],
   view: "home",
@@ -47,6 +54,8 @@ const state = {
 };
 
 /* ─────────────────────────── Utilitaires ─────────────────────────── */
+// Avant d’insérer un nom de jeu dans du HTML, protéger les caractères spéciaux
+// pour que le navigateur affiche le nom comme du texte.
 function esc(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -72,6 +81,8 @@ function fmtTime(seconds) {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+// Si la jaquette manque, les initiales et la teinte calculée à partir du nom
+// donnent au jeu une vignette reconnaissable à chaque chargement.
 function initials(name) {
   const words = String(name || "?").replace(/[^\p{L}\p{N} ]/gu, " ").trim().split(/\s+/);
   if (!words[0]) return "?";
@@ -85,6 +96,8 @@ function hashHue(name) {
   return h;
 }
 
+// Les commandes passent par bridge.js. En cas d’exception, les boutons peuvent
+// traiter l’erreur comme un refus de la commande en vérifiant le champ ok.
 async function api(name, ...args) {
   try {
     return await window.orbs.call(name, ...args);
@@ -132,6 +145,8 @@ function refreshNav() {
   $("#crumb").textContent = t("crumb." + crumbKey);
 }
 
+// Les favoris et les jeux récents partagent la grille de la bibliothèque.
+// Changer d’onglet renouvelle son contenu, même quand la vue reste la même.
 function go(view, tab) {
   if (view === "favorites") { view = "library"; tab = "favorites"; }
   if (view === "library" && !tab) tab = "all";
@@ -152,6 +167,7 @@ function go(view, tab) {
 }
 
 /* ─────────────────────────── Discord / badges ─────────────────────────── */
+// Le voyant indique si Orbs a trouvé le canal local qui permet de parler à Discord.
 function renderDiscord() {
   const d = state.discord || {};
   const ok = !!d.ipc;
@@ -171,6 +187,7 @@ function renderDiscord() {
     : t("diag.stopped");
 }
 
+// La signature évite de réécrire les compteurs à chaque vérification de l’état.
 function updateCounts() {
   const signature = [state.counts.games, state.counts.favorites, state.counts.recents, state.counts.presets,
     state.discord && state.discord.ipc ? 1 : 0].join(":");
@@ -215,6 +232,8 @@ function deadlineLabel(date) {
   return t(today ? "timer.today" : "timer.tomorrow", { time: clockTime(date) });
 }
 
+// Cet aperçu suit la saisie. Seule la validation demande à Rust de programmer
+// l’arrêt. Une heure déjà atteinte correspond à la prochaine occurrence.
 function updateTimerHint(prefix) {
   const minutes = $("#" + prefix + "Duration");
   const hint = $("#" + prefix + "TimerHint");
@@ -233,6 +252,8 @@ function updateTimerHint(prefix) {
   else hint.textContent = t("timer.invalid");
 }
 
+// Désactiver le champ masqué évite qu’une ancienne valeur invalide bloque
+// le formulaire quand on passe d’une durée à une heure précise.
 function setTimerMode(prefix, byClock) {
   const minutes = $("#" + prefix + "Duration");
   const clock = $("#" + prefix + "StopAt");
@@ -251,7 +272,8 @@ function setTimerMode(prefix, byClock) {
   updateTimerHint(prefix);
 }
 
-// The same editor is used by the manual form, game details and active sessions.
+// Le préfixe distingue trois copies du même formulaire de minuterie.
+// « p » correspond au processus manuel, « m » à la fiche du jeu et « s » à une session en cours.
 function mountTimer(prefix, timer = {}) {
   const editing = prefix === "s";
   const minutes = Number(timer.durationMinutes) || (editing ? 15 : 0);
@@ -286,6 +308,9 @@ function mountTimer(prefix, timer = {}) {
   setTimerMode(prefix, !!timer.stopAt);
 }
 
+// Rust reçoit soit une durée en minutes, soit une heure locale avec une durée nulle.
+// Avant le lancement, zéro sans heure laisse la session active sans limite de temps.
+// Pendant la simulation, un bouton distinct permet de retirer le minuteur.
 function readTimer(prefix) {
   const duration = $("#" + prefix + "Duration");
   const clock = $("#" + prefix + "StopAt");
@@ -299,6 +324,8 @@ function readTimer(prefix) {
   return duration.disabled ? { durationMinutes: 0, stopAt: clock.value } : { durationMinutes: minutes };
 }
 
+// L’identifiant de session distingue deux lancements du même jeu. Un réglage
+// ne doit jamais s’appliquer à toutes les fenêtres qui portent le même nom.
 function openTimer(instanceId) {
   const session = state.runningGames.find((r) => r.instanceId === instanceId);
   if (!session) return;
@@ -326,6 +353,7 @@ function openTimer(instanceId) {
     pending = true;
     const result = await api("schedule_game", instanceId, timer);
     pending = false;
+    // Pendant l’attente, la session a pu se terminer ou un autre dialogue s’ouvrir.
     if (state.timerId !== instanceId) return;
     if (!result?.ok) {
       toast(t("toast.error"), result?.message || t("timer.done"), "err");
@@ -351,6 +379,8 @@ function openTimer(instanceId) {
   if (!session.stopAt) input.select();
 }
 
+// Construire une ligne par activité. Si une session vient de se terminer,
+// fermer aussi son éditeur de minuteur pour éviter un réglage sans effet.
 function renderNowPlaying() {
   const root = $("#nowPlaying");
   const games = Array.isArray(state.runningGames) ? state.runningGames.slice() : [];
@@ -386,6 +416,8 @@ function renderNowPlaying() {
     const detail = isProcess
       ? [r.relativeExe || r.exe, r.pid ? "PID " + r.pid : ""].filter(Boolean).join(" · ")
       : [r.details, r.state].filter(Boolean).join(" · ");
+    // Après une modification, le délai repart de la validation. L’heure de fin
+    // fournie par Rust passe donc avant le calcul basé sur le lancement.
     const deadline = isProcess ? Number(r.deadline) || (Number(r.durationMinutes) > 0
       ? (Number(r.started) || 0) + Number(r.durationMinutes) * 60 : 0) : 0;
     const timerLabel = deadline ? t("timer.end", { time: clockTime(new Date(deadline * 1000)) }) : t("timer.button");
@@ -429,6 +461,9 @@ function renderNowPlaying() {
   });
 }
 
+// Le décompte à l’écran se recale sur l’horloge, même après une pause de l’interface.
+// Rust arrête lui-même le processus à l’échéance. Les dates reçues sont en secondes
+// depuis 1970, alors que Date.now() mesure des millisecondes.
 function tickTimer() {
   state.tick++;
   const minute = Math.floor(Date.now() / 60000);
@@ -453,6 +488,8 @@ function tickTimer() {
 }
 
 /* ─────────────────────────── Récents ─────────────────────────── */
+// La page d’accueil affiche les douze dernières entrées. Un clic sur une ancienne
+// simulation remet ses réglages dans le formulaire avant un éventuel lancement.
 function renderRecents() {
   const root = $("#recentRow");
   if (!root) return;
@@ -550,8 +587,8 @@ async function openLibrary(tab) {
 }
 
 async function fetchPage(reset) {
-  // A new search or tab supersedes any request still in flight. Pagination
-  // waits for the current page; resets must never be dropped while it loads.
+  // Le défilement attend la page précédente pour éviter les doublons.
+  // Une nouvelle recherche ou un changement d’onglet peut partir immédiatement.
   if (state.loading && !reset) return;
   state.loading = true;
   if (reset) state.offset = 0;
@@ -561,6 +598,8 @@ async function fetchPage(reset) {
   const offset = state.offset;
 
   const res = await api("search_games", query, tab, offset, PAGE_SIZE);
+  // Si une requête plus récente a changé le numéro, cette réponse est périmée.
+  // Seule la dernière requête peut modifier la grille et libérer state.loading.
   if (seq !== state.seq) return;
 
   if (!res || !res.items) {
@@ -595,6 +634,8 @@ async function fetchPage(reset) {
   state.loading = false;
 }
 
+// Écouter les clics sur la grille une seule fois permet de gérer aussi les cartes
+// ajoutées au défilement. Les boutons d’une carte ont priorité sur l’ouverture de sa fiche.
 function bindGrid() {
   const grid = $("#grid");
   grid.addEventListener("click", async (event) => {
@@ -615,6 +656,8 @@ function bindGrid() {
   });
 }
 
+// Après confirmation de Rust, répercuter la même étoile partout où le jeu apparaît.
+// Dans les favoris, retirer un jeu change aussi les résultats de la recherche.
 async function toggleFavorite(id) {
   const res = await api("toggle_favorite", String(id));
   if (!res || !res.ok) return;
@@ -636,6 +679,8 @@ async function openGameById(id) {
   if (res && res.ok) openGame(res);
 }
 
+// La fiche propose la présence Discord pour chaque jeu. Le bouton de simulation
+// et son minuteur apparaissent lorsque le catalogue fournit un nom de fichier .exe.
 function openGame(g) {
   state.selected = g;
   const hue = hashHue(g.name);
@@ -728,6 +773,8 @@ async function ensureDiscord() {
   return true;
 }
 
+// La présence personnalisée utilise le canal Discord. Une simulation crée un
+// processus local et peut donc démarrer même si Discord est fermé.
 async function launch(payload) {
   if (payload.method !== "process" && !(await ensureDiscord())) return;
   const res = await api("launch", payload);
@@ -746,6 +793,8 @@ async function launch(payload) {
   await refreshRecents();
 }
 
+// Un clic sur Lecture peut ajouter une autre simulation du même jeu.
+// Pour un jeu sans exécutable, le bouton active ou coupe sa présence Discord.
 async function quickLaunch(id) {
   const g = state.items.find((x) => String(x.id) === String(id));
   if (!g) return;
@@ -760,6 +809,8 @@ async function quickLaunch(id) {
   }
 }
 
+// Les trois commandes d’arrêt ont des cibles distinctes. Elles visent une seule
+// simulation, toutes les simulations ou uniquement la présence Discord.
 async function stopGame(instanceId) {
   const res = await api("stop_game", String(instanceId));
   if (!res || !res.ok) return;
@@ -790,6 +841,8 @@ async function stopPresence() {
   toast(t("toast.stopped"), res && res.message ? res.message : "", "ok");
 }
 
+// La commande status fournit les compteurs. La liste détaillée de l’historique
+// fait partie des données de démarrage renvoyées par bootstrap.
 async function refreshRecents() {
   const res = await api("status");
   if (!res) return;
@@ -803,6 +856,8 @@ async function refreshRecents() {
 }
 
 /* ─────────────────────────── Personnalisé ─────────────────────────── */
+// Une simulation peut aussi posséder un identifiant Discord. Le champ method
+// permet de choisir le formulaire qui correspond au lancement d’origine.
 function openCustomWith(item) {
   go("custom");
   if (item.method === "process") {
@@ -825,6 +880,7 @@ function openCustomWith(item) {
   resolvePreview();
 }
 
+// L’aperçu change à chaque frappe. La publication sur Discord attend la validation.
 function updatePreview(name, iconUrl) {
   const appId = ($("#cAppId").value || "").trim();
   const label = ($("#cName").value || "").trim();
@@ -846,6 +902,7 @@ function updatePreview(name, iconUrl) {
   $("#pvState").style.display = st ? "block" : "none";
 }
 
+// Si plusieurs recherches se chevauchent, seule la dernière peut modifier l’aperçu.
 let previewSeq = 0;
 async function resolvePreview() {
   const appId = ($("#cAppId").value || "").trim();
@@ -919,6 +976,8 @@ function bindCustomForm() {
   };
 }
 
+// Le lancement et l’enregistrement d’un preset partagent les mêmes vérifications.
+// Le verrou busy empêche un double clic d’envoyer deux fois la commande.
 function bindProcessForm() {
   const form = $("#processForm");
   if (!form) return;
@@ -930,6 +989,9 @@ function bindProcessForm() {
     const exeInput = $("#pExe");
     const name = nameInput.value.trim();
     const exe = exeInput.value.trim().replace(/\\/g, "/");
+    // Rust crée sa propre simulation sous ce nom, dans le dossier de la session.
+    // Refuser les chemins absolus, les remontées de dossier et les noms réservés
+    // par Windows. Rust refait les contrôles avant de créer le fichier.
     const parts = exe.split("/");
     const validExe = exe.length <= 240 && /^.+\.exe$/i.test(parts[parts.length - 1]) &&
       parts.every((part) => part && part !== "." && part !== ".." &&
@@ -962,6 +1024,8 @@ function bindProcessForm() {
   $("#saveProcessPreset").onclick = () => run(true);
 }
 
+// Un preset mémorise les choix de lancement. À chaque utilisation, Rust calcule
+// une nouvelle échéance à partir de la durée ou de l’heure de fermeture conservée.
 function renderPresets() {
   const root = $("#presetGrid");
   if (!root) return;
@@ -1026,6 +1090,8 @@ function renderPresets() {
 }
 
 /* ─────────────────────────── Diagnostic ─────────────────────────── */
+// Cette vue résume les libellés visibles dans la page Quêtes ouverte dans Discord.
+// Si la page est masquée, les résultats peuvent être absents ou incomplets.
 async function loadDiscordQuests() {
   const status = $("#questsStatus");
   const stats = $("#questsStats");
@@ -1045,6 +1111,8 @@ async function loadDiscordQuests() {
   list.innerHTML = res.quests.map((quest) => `<div class="detect-item"><span class="quest-state ${quest.status === "completed" ? "done" : "pending"}">${esc(t(quest.status === "completed" ? "quests.done" : "quests.todo"))}</span><div><div class="detect-game">${esc(quest.title)}</div><div class="stat-sub">${esc(quest.detail)}</div></div></div>`).join("");
 }
 
+// Le diagnostic distingue le client Discord ouvert, le canal disponible et la
+// connexion active. Les détections récentes proviennent du journal local de Discord.
 async function loadDiagnostics() {
   const res = await api("diagnostics");
   if (!res || !res.ok) return;
@@ -1132,6 +1200,8 @@ function syncSettingsUI() {
   if (path && state.dataDir) path.textContent = state.dataDir;
 }
 
+// Appliquer les changements immédiatement pour que l’utilisateur voie le résultat.
+// Si la sauvegarde échoue, remettre les contrôles et le thème dans l’état précédent.
 async function saveSettings(patch, silent = true) {
   const previous = Object.assign({}, state.settings);
   state.settings = Object.assign({}, state.settings, patch);
@@ -1152,6 +1222,8 @@ async function saveSettings(patch, silent = true) {
   return res;
 }
 
+// Un changement de langue agit sur les textes du HTML et sur les éléments
+// construits par JavaScript, comme les lignes des simulations en cours.
 function bindSettings() {
   $$("#langSeg button").forEach((btn) => {
     btn.onclick = async () => {
@@ -1228,6 +1300,8 @@ function finishBoot() {
   state.ready = true;
 }
 
+// Le catalogue se charge en arrière-plan. Limiter l’attente au démarrage
+// permet d’accéder aux autres fonctions même si le chargement prend du retard.
 async function waitLibrary() {
   const started = Date.now();
   while (!state.ready && Date.now() - started < 30000) {
@@ -1254,6 +1328,8 @@ async function waitLibrary() {
   toast(t("error.library"), t("library.loading"), "err");
 }
 
+// Récupérer les données de départ en une seule demande, puis appliquer les
+// préférences avant d’afficher les premières cartes et les activités en cours.
 async function boot() {
   if (state.booted) return;
   state.booted = true;
@@ -1301,7 +1377,7 @@ async function boot() {
 
 /* ─────────────────────────── Événements globaux ─────────────────────────── */
 function bindStatic() {
-  // Navigation (sidebar + boutons data-nav)
+  // La barre latérale et les raccourcis utilisent le même attribut data-nav.
   document.addEventListener("click", (event) => {
     const nav = event.target.closest("[data-nav]");
     if (nav) {
@@ -1315,7 +1391,7 @@ function bindStatic() {
     if (url) { api("open_url", url.dataset.url); return; }
   });
 
-  // Fenêtre
+  // Les boutons HTML transmettent les actions de la fenêtre Windows à Rust.
   $(".drag-zone").addEventListener("mousedown", (event) => {
     if (event.button === 0) api("window_action", event.detail === 2 ? "maximize" : "drag");
   });
@@ -1338,7 +1414,7 @@ function bindStatic() {
   $("#quickRefresh").onclick = refreshLibrary;
   $("#refreshBtn").onclick = refreshLibrary;
 
-  // Recherche
+  // Une courte pause après la dernière frappe évite une recherche par caractère.
   const input = $("#searchInput");
   const field = $(".search-field");
   let debounce = null;
@@ -1360,7 +1436,7 @@ function bindStatic() {
     input.focus();
   };
 
-  // Onglets
+  // Annuler la recherche différée avant de vider le champ du nouvel onglet.
   $$("#tabs .tab").forEach((tab) => {
     tab.onclick = () => {
       clearTimeout(debounce);
@@ -1376,7 +1452,7 @@ function bindStatic() {
     };
   });
 
-  // Scroll infini
+  // Charger la suite un peu avant le bas de la grille pour garder un défilement fluide.
   $("#main").addEventListener("scroll", () => {
     const el = $("#main");
     if (state.view !== "library" || !state.hasMore || state.loading) return;
@@ -1391,7 +1467,7 @@ function bindStatic() {
   $("#diagRefresh").onclick = loadDiagnostics;
   $("#questsRefresh").onclick = loadDiscordQuests;
 
-  // Modal / clavier
+  // Raccourcis pour fermer un dialogue, rechercher un jeu ou arrêter la présence.
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if ($("#modalRoot").innerHTML) closeModal();
@@ -1411,6 +1487,8 @@ function bindStatic() {
   setInterval(pollStatus, 1600);
 }
 
+// Après une actualisation manuelle, attendre que Rust ait fini de préparer le
+// catalogue avant de remplacer les cartes déjà visibles.
 async function refreshLibrary() {
   toast(t("toast.refreshing"), "", "info");
   await api("refresh_library");
@@ -1430,6 +1508,9 @@ async function refreshLibrary() {
   }
 }
 
+// Cette vérification périodique repère aussi les arrêts survenus sans clic dans
+// l’interface, par exemple la fermeture d’une petite fenêtre. Le drapeau polling
+// empêche deux vérifications de se chevaucher si Rust tarde à répondre.
 let polling = false;
 async function pollStatus() {
   if (!state.ready || polling) return;

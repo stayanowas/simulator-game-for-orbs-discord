@@ -1,3 +1,5 @@
+# Cargo lit ce fichier pour compiler Orbs. Le numéro de version sert aussi
+# à l’affichage dans l’interface et dans les rapports de diagnostic.
 [package]
 name = "orbs"
 version = "3.2.0"
@@ -6,10 +8,14 @@ publish = false
 description = "Orbs — Discord Activity Studio for Windows"
 license-file = "LICENSE"
 
+# Le programme principal commence dans src/main.rs. Le script build.rs
+# compile séparément le petit programme intégré qui sert aux simulations.
 [[bin]]
 name = "Orbs"
 path = "src/main.rs"
 
+# Tao crée la fenêtre Windows et Wry y affiche l’interface avec WebView2.
+# Serde sert à échanger des données JSON et Chrono à calculer les échéances.
 [dependencies]
 chrono = "0.4"
 native-tls = "0.2"
@@ -29,6 +35,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading"
 ] }
 
+# Pour le fichier distribué, privilégier la taille et retirer les symboles de débogage.
 [profile.release]
 strip = true
 opt-level = "s"

@@ -1,4 +1,6 @@
 /* Traductions FR / EN — chargées avant app.js */
+// Pour ajouter un libellé, utiliser la même clé dans les deux langues.
+// Garder les mots entre accolades, comme {time}, dans chaque traduction.
 const I18N = {
   fr: {
     "brand.sub": "Discord Activity Studio",
@@ -471,6 +473,8 @@ const I18N = {
   }
 };
 
+// Une traduction manquante affiche le texte français ou, à défaut, la clé.
+// Les valeurs fournies par l’interface remplacent ensuite les mots entre accolades.
 function t(key, vars) {
   const lang = (window.ORBS_LANG === "en") ? "en" : "fr";
   let value = (I18N[lang] && I18N[lang][key]) || (I18N.fr && I18N.fr[key]) || key;
@@ -482,6 +486,8 @@ function t(key, vars) {
   return value;
 }
 
+// Les attributs data-i18n du HTML indiquent les clés à utiliser pour les textes,
+// les indications de saisie et les infobulles. On peut limiter la mise à jour à un bloc.
 function applyI18n(root) {
   const scope = root || document;
   scope.querySelectorAll("[data-i18n]").forEach((el) => {

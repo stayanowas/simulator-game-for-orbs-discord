@@ -1,3 +1,6 @@
+//! Chaque simulation lance une copie du petit programme intégré à Orbs par build.rs.
+//! Le nom du jeu sert à identifier la simulation sans lancer le jeu lui-même.
+//! Chaque lancement a son propre dossier, son processus Windows et son minuteur.
 use chrono::{DateTime, Local, NaiveTime, TimeZone, Utc};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -22,6 +25,8 @@ const BAD_DURATION: &str = "La durée doit être un nombre entier de minutes ent
 const BAD_TIME: &str = "Indique une heure locale valide (HH:MM).";
 const NOT_RUNNING: &str = "Cette simulation est déjà arrêtée.";
 
+/// Une durée de zéro minute désactive le minuteur. Une heure précise désigne
+/// la prochaine fois que l’horloge locale affichera cette heure.
 #[derive(Clone, Copy)]
 enum Schedule {
     Minutes(u32),
@@ -29,6 +34,8 @@ enum Schedule {
 }
 
 impl Schedule {
+    /// Vérifie les valeurs reçues de l’interface ou d’un préréglage.
+    /// Une durée positive et une heure d’arrêt seraient deux consignes contradictoires.
     fn parse(payload: &Value) -> Result<Self, String> {
         let duration = match payload.get("durationMinutes") {
             None => 0.0,
@@ -57,6 +64,7 @@ impl Schedule {
         Ok(Self::At(at))
     }
 
+    /// Efface l’ancien choix quand on passe d’une durée à une heure ou inversement.
     fn write_options(self, info: &mut Value) {
         match self {
             Self::Minutes(minutes) => {
@@ -72,6 +80,8 @@ impl Schedule {
         }
     }
 
+    /// Convertit la consigne en un instant UTC que le minuteur pourra comparer à l’heure actuelle.
+    /// Un nouveau décompte part du moment où on le programme, même en cours de session.
     fn deadline(self, now: DateTime<Local>) -> Result<Option<DateTime<Utc>>, String> {
         match self {
             Self::Minutes(0) => Ok(None),
@@ -80,8 +90,8 @@ impl Schedule {
             )),
             Self::At(time) => {
                 let mut date = now.date_naive();
-                // During a DST transition a wall time can occur twice or be skipped.
-                // Select the first future occurrence, even if it is the second one today.
+                // Lors du changement d’heure, la même minute peut se présenter deux fois
+                // ou être sautée. On retient la première occurrence encore à venir.
                 for _ in 0..3 {
                     let candidates = Local.from_local_datetime(&date.and_time(time));
                     for at in [candidates.earliest(), candidates.latest()]
@@ -100,8 +110,9 @@ impl Schedule {
     }
 }
 
-// This thread owns the parent end of the session pipe. Dropping it stops just
-// this helper, even when WebView polling is suspended or the bridge is busy.
+/// Ce fil d’exécution garde ouvert le canal qui relie Orbs à une seule simulation.
+/// À l’échéance, il libère le canal et le programme de session détecte sa fermeture.
+/// Le minuteur fonctionne ainsi même quand l’interface ne se rafraîchit plus.
 fn watch_timer(_pipe: Arc<ChildStdin>, changes: Receiver<Option<DateTime<Utc>>>) {
     let mut deadline: Option<DateTime<Utc>> = None;
     loop {
@@ -109,19 +120,23 @@ fn watch_timer(_pipe: Arc<ChildStdin>, changes: Receiver<Option<DateTime<Utc>>>)
             let Ok(remaining) = (at - Utc::now()).to_std() else {
                 return;
             };
-            // Check the wall clock on resume, without sleeping through a clock change.
+            // On relit l’horloge au moins une fois par seconde pour tenir compte
+            // d’une sortie de veille. Une modification réveille aussitôt le minuteur.
             match changes.recv_timeout(remaining.min(Duration::from_secs(1))) {
                 Ok(next) => deadline = next,
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => continue,
             }
         } else {
+            // Sans échéance, on attend une nouvelle consigne ou la fermeture de la session.
             let Ok(next) = changes.recv() else { return };
             deadline = next;
         }
     }
 }
 
+/// Vérifie un seul nom du chemin. Windows réserve certains noms comme CON ou
+/// COM1, même avec une extension. Les segments « . » et « .. » sont aussi refusés.
 fn valid_component(part: &str) -> bool {
     if part.is_empty()
         || part.ends_with(['.', ' '])
@@ -149,6 +164,7 @@ fn valid_component(part: &str) -> bool {
     !suffix.is_some_and(|s| s.chars().count() == 1 && "0123456789¹²³".contains(s))
 }
 
+/// Seul un chemin relatif en .exe est accepté pour créer le fichier dans le dossier de la session.
 fn parse_options(payload: &Value) -> Result<(String, Schedule), String> {
     let exe = payload["exe"]
         .as_str()
@@ -166,6 +182,7 @@ fn parse_options(payload: &Value) -> Result<(String, Schedule), String> {
     Ok((exe, Schedule::parse(payload)?))
 }
 
+/// Prépare un préréglage sans démarrer de programme. La date d’arrêt sera calculée au lancement.
 pub fn options(payload: &Value) -> Result<Value, String> {
     let (exe, schedule) = parse_options(payload)?;
     let mut options = json!({"exe":exe});
@@ -173,6 +190,7 @@ pub fn options(payload: &Value) -> Result<Value, String> {
     Ok(options)
 }
 
+/// Regroupe les ressources d’une simulation. L’interface ne reçoit qu’une copie de `info`.
 struct Session {
     child: Child,
     timer: Option<SyncSender<Option<DateTime<Utc>>>>,
@@ -184,7 +202,8 @@ struct Session {
 impl Session {
     fn schedule(&mut self, schedule: Schedule) -> Result<(), String> {
         let deadline = schedule.deadline(Local::now())?;
-        // A zero-capacity channel acknowledges the change before publishing it.
+        // Le canal n’a pas de file d’attente. L’envoi ne réussit qu’une fois
+        // la consigne reçue par le minuteur. On peut alors actualiser l’affichage.
         self.timer
             .as_ref()
             .ok_or(NOT_RUNNING)?
@@ -198,7 +217,9 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        // Only the child we created can be stopped. No lookup by executable name or PID.
+        // Retirer cette session de la liste coupe son canal de commande.
+        // On attend la fin de son propre processus avant de supprimer son dossier.
+        // Les autres processus qui portent le même nom continuent de tourner.
         drop(self.timer.take());
         let _ = self.child.wait();
         let _ = fs::remove_dir_all(&self.directory);
@@ -214,7 +235,8 @@ struct VisibleWindow<'a> {
 fn spawn(directory: &Path, relative: &str, window: Option<VisibleWindow<'_>>) -> io::Result<Child> {
     let path = directory.join(relative);
     fs::create_dir_all(path.parent().unwrap())?;
-    // The path is a name for our embedded program, never an existing user executable.
+    // create_new échoue si le fichier existe déjà. Seule la copie du programme
+    // intégré à Orbs est écrite et lancée sous le nom choisi.
     let mut image = File::create_new(&path)?;
     image.write_all(SESSION)?;
     drop(image);
@@ -230,8 +252,8 @@ fn spawn(directory: &Path, relative: &str, window: Option<VisibleWindow<'_>>) ->
         .spawn()
 }
 
-// Keep the window responsive while the icon loads. A pending download holds
-// only a weak reference so closing a session immediately closes its input.
+/// Charge l’icône en arrière-plan pour laisser la fenêtre réagir aux clics.
+/// La référence faible permet de fermer la session pendant le téléchargement.
 fn send_icon(pipe: &Arc<ChildStdin>, url: &str, data_dir: &Path) {
     let pipe = Arc::downgrade(pipe);
     let url = url.to_owned();
@@ -242,12 +264,14 @@ fn send_icon(pipe: &Arc<ChildStdin>, url: &str, data_dir: &Path) {
         };
         let Some(writer) = pipe.upgrade() else { return };
         let mut output = writer.as_ref();
+        // Dans simulation.rs, receive_icon lit d’abord la taille sur quatre octets, puis le PNG.
         if output.write_all(&(png.len() as u32).to_le_bytes()).is_ok() {
             let _ = output.write_all(&png);
         }
     });
 }
 
+/// Suit uniquement les simulations lancées par cette instance d’Orbs.
 pub struct Processes {
     data_dir: PathBuf,
     sessions: Vec<Session>,
@@ -261,6 +285,8 @@ impl Processes {
         }
     }
 
+    /// Crée une simulation avec ou sans fenêtre, puis fournit à l’interface
+    /// l’identifiant dont elle aura besoin pour la programmer ou l’arrêter.
     pub fn launch(&mut self, payload: &Value, settings: &Value) -> Result<Value, String> {
         let (relative, schedule) = parse_options(payload)?;
         let exe = relative.as_str();
@@ -272,6 +298,8 @@ impl Processes {
         let visible = payload["visibleWindow"]
             .as_bool()
             .unwrap_or(settings["show_fake_window"] == true);
+        // Pour un jeu saisi à la main, le chemin fournit un identifiant stable
+        // afin que Windows regroupe les fenêtres du même jeu dans la barre des tâches.
         let game_id = payload["gameId"]
             .as_str()
             .filter(|s| !s.is_empty())
@@ -282,6 +310,7 @@ impl Processes {
                     format!("{:x}", Sha256::digest(exe.to_lowercase().as_bytes()))
                 )
             });
+        // L’identifiant de session, lui, change à chaque lancement du même jeu.
         let id = Uuid::new_v4().simple().to_string();
         let root = self.data_dir.join("sessions");
         let folder = root.join(&id);
@@ -324,6 +353,7 @@ impl Processes {
         Ok(info)
     }
 
+    /// Modifie ou retire le minuteur de la session choisie si elle tourne encore.
     pub fn schedule(&mut self, id: &str, payload: &Value) -> Result<(), String> {
         let schedule = Schedule::parse(payload)?;
         let session = self
@@ -342,6 +372,7 @@ impl Processes {
         session.schedule(schedule)
     }
 
+    /// Retire les simulations terminées et calcule le temps écoulé pour les autres.
     pub fn active(&mut self) -> Vec<Value> {
         self.sessions
             .retain_mut(|s| !matches!(s.child.try_wait(), Ok(Some(_))));
@@ -355,12 +386,14 @@ impl Processes {
             .collect()
     }
 
+    /// Retirer une session de la liste déclenche automatiquement son nettoyage dans `drop`.
     pub fn stop(&mut self, id: &str) -> bool {
         let before = self.sessions.len();
         self.sessions.retain(|s| s.info["instanceId"] != id);
         self.sessions.len() != before
     }
 
+    /// Le bouton « Tout arrêter » utilise le même nettoyage pour chaque session.
     pub fn stop_all(&mut self) -> usize {
         let count = self.sessions.len();
         self.sessions.clear();
@@ -466,7 +499,7 @@ mod tests {
         let first = manager.launch(&payload, &Value::Null).unwrap();
         let second = manager.launch(&payload, &Value::Null).unwrap();
         assert_ne!(first["pid"], second["pid"]);
-        // Verify that the GUI helper stays alive on the inherited pipe after startup.
+        // Les deux programmes doivent rester actifs tant que leurs canaux sont ouverts.
         std::thread::sleep(std::time::Duration::from_secs(1));
         assert_eq!(manager.active().len(), 2);
         let id = first["instanceId"].as_str().unwrap();
@@ -482,8 +515,8 @@ mod tests {
         assert!(manager.active()[0]["stopAt"].is_null());
         assert_eq!(manager.active()[1]["deadline"], second["deadline"]);
 
-        // Use the real timer channel with a short deadline. Do not call active()
-        // until the helper has actually exited independently of status polling.
+        // On donne une échéance très proche au premier minuteur sans appeler active().
+        // Le processus doit se terminer même sans interrogation de l’interface.
         let first = &mut manager.sessions[0];
         first
             .timer

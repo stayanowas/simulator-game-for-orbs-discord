@@ -1,3 +1,7 @@
+//! Point d’entrée d’Orbs. Rust crée la fenêtre Windows et WebView2 y affiche
+//! l’interface du dossier `web`. Les clics qui demandent une action à Rust
+//! passent par `web/js/bridge.js` puis par `src/bridge.rs`.
+
 #![windows_subsystem = "windows"]
 mod bridge;
 mod catalog;
@@ -21,8 +25,11 @@ use wry::{
     NewWindowResponse, WebContext, WebViewBuilder, WebViewBuilderExtWindows, http::Response,
 };
 
+// WebView2 donne cette adresse locale à la page chargée avec le protocole « orbs ».
 const HOME: &str = "https://orbs.localhost/";
 
+/// Sert les fichiers intégrés à Orbs.exe à la compilation. Seuls les chemins
+/// énumérés ici sont accessibles, même si d’autres fichiers existent sur le disque.
 fn resource(path: &str) -> Response<Cow<'static, [u8]>> {
     let (mime, data): (&str, &[u8]) = match path {
         "/" | "/index.html" => (
@@ -54,22 +61,29 @@ fn resource(path: &str) -> Response<Cow<'static, [u8]>> {
                 .unwrap();
         }
     };
+    // Les scripts viennent de la page locale. Les images des jeux peuvent
+    // aussi provenir des serveurs de Discord et de Steam indiqués ci-dessous.
     Response::builder().header("Content-Type",mime).header("Cache-Control", "no-store")
         .header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com https://cdn.cloudflare.steamstatic.com https://shared.fastly.steamstatic.com; base-uri 'none'; form-action 'none'")
         .body(Cow::Borrowed(data)).unwrap()
 }
 
+/// L’identifiant de la réponse permet à JavaScript de retrouver la demande
+/// d’origine, même si deux opérations se terminent dans l’ordre inverse.
 enum Ui {
     Call(Request),
     Reply(u64, Value),
 }
 
+/// Tâches confiées au fil d’exécution qui possède les données de l’application.
 enum Work {
     Call(Request),
     Close(Option<LogicalSize<u32>>),
 }
 
-// Keep state changes ordered, with independent workers for the slow, read-only requests.
+/// Traite dans l’ordre les actions qui modifient les sessions ou les réglages.
+/// La recherche d’une application et la lecture des quêtes peuvent prendre
+/// du temps. Elles s’exécutent à part pour laisser passer les autres demandes.
 fn serve(mut bridge: Bridge, requests: mpsc::Receiver<Work>, ui: EventLoopProxy<Ui>) {
     while let Ok(message) = requests.recv() {
         match message {
@@ -106,6 +120,7 @@ fn serve(mut bridge: Bridge, requests: mpsc::Receiver<Work>, ui: EventLoopProxy<
     }
 }
 
+/// Relie les boutons de la barre de titre dessinée en HTML aux actions de Windows.
 fn window_action(window: &Window, action: &str) -> Value {
     match action {
         "drag" => {
@@ -118,12 +133,15 @@ fn window_action(window: &Window, action: &str) -> Value {
     json!({"ok":true,"maximized":window.is_maximized()})
 }
 
+/// Prépare le dossier de l’utilisateur, crée la fenêtre et attend les événements.
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let dir =
         PathBuf::from(env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA introuvable")?).join("Orbs");
     fs::create_dir_all(&dir)?;
     let bridge = Bridge::new(dir.clone());
     let events = EventLoopBuilder::<Ui>::with_user_event().build();
+    // Les dimensions enregistrées doivent rester utilisables après un
+    // changement d’écran ou de facteur de mise à l’échelle de Windows.
     let screen = events
         .primary_monitor()
         .map(|monitor| monitor.size().to_logical::<f64>(monitor.scale_factor()))
@@ -159,6 +177,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .with_navigation_handler(|url| url == HOME)
         .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
         .with_browser_accelerator_keys(false)
+        // Avant de transmettre un message à Rust, on vérifie la page d’origine,
+        // la taille du message (1 Mio au maximum) et la structure du JSON.
         .with_ipc_handler(move |msg| {
             if msg.uri() == HOME
                 && msg.body().len() <= 1024 * 1024
@@ -174,6 +194,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut worker = Some(thread::spawn(move || serve(bridge, receiver, replies)));
     window.set_visible(true);
 
+    // Cette boucle reste sur le fil principal. Elle pilote la fenêtre et
+    // transmet les opérations plus longues à serve() par le canal sender.
     events.run(move |event, _, control| {
         *control = ControlFlow::Wait;
         let response = match event {
@@ -190,6 +212,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
+                // Fermer avec la croix ou quitter depuis l’interface suit le même
+                // chemin. On conserve la dernière taille normale, puis on attend
+                // la fin du traitement qui libère les sessions et la présence.
                 let size = window.inner_size();
                 let saved = (!window.is_maximized() && size.width > 0 && size.height > 0)
                     .then(|| size.to_logical::<u32>(window.scale_factor()));
@@ -209,11 +234,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
 }
 
+// Une erreur de démarrage peut survenir avant que la page HTML soit visible.
+// Dans ce cas, Windows affiche le message dans sa propre boîte de dialogue.
 fn main() {
     if let Err(error) = run() {
         let title: Vec<_> = "Orbs\0".encode_utf16().collect();
         let text:Vec<_> = format!("Impossible d’ouvrir Orbs.\n{error}\n\nVérifie Microsoft Edge WebView2 et l’accès au dossier de données.\0").encode_utf16().collect();
-        // Both UTF-16 strings remain alive until the dialog is dismissed.
+        // Les deux chaînes UTF-16 restent en mémoire jusqu’au retour de MessageBoxW.
         unsafe {
             MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), MB_ICONERROR);
         }
