@@ -1,0 +1,9 @@
+/target/
+/dist/
+*.pdb
+*.log
+*.exe
+*.zip
+*.user
+.vs/
+.idea/

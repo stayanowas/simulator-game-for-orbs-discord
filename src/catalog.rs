@@ -1,0 +1,552 @@
+use crate::store::write_json;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use unicode_normalization::{UnicodeNormalization, char::canonical_combining_class};
+
+const ENDPOINT: &str = "https://discord.com/api/v10/applications";
+const CACHE_FILE: &str = "discord_games_cache.json";
+const CACHE_VERSION: u64 = 3;
+const MAX_AGE: f64 = 7.0 * 24.0 * 3600.0;
+const MAX_BYTES: usize = 128 * 1024 * 1024;
+const USER_AGENT: &str = concat!("Orbs/", env!("CARGO_PKG_VERSION"), " (Windows)");
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or("").trim()
+}
+
+fn identifier(value: &Value) -> Option<String> {
+    if let Some(number) = value.as_u64() {
+        return Some(number.to_string());
+    }
+    let id = text(value);
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+fn normalize(value: &str) -> String {
+    value
+        .trim()
+        .nfkd()
+        .filter(|&ch| canonical_combining_class(ch) == 0)
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn parse_game(app: &Value) -> Option<Value> {
+    let name = text(&app["name"]);
+    if name.is_empty() {
+        return None;
+    }
+    let executables: Vec<_> = list(&app["executables"])
+        .filter(|exe| matches!(text(&exe["os"]), "" | "win32"))
+        .filter_map(|exe| {
+            let file = text(&exe["name"]);
+            if file.is_empty() || file.starts_with('>') {
+                return None;
+            }
+            Some((file, exe["is_launcher"] == true))
+        })
+        .collect();
+    let preferred = executables
+        .iter()
+        .min_by_key(|(file, launcher)| {
+            (*launcher, file.contains(['/', '\\']), file.chars().count())
+        })
+        .map(|&(file, _)| file);
+    let mut files: Vec<_> = preferred.into_iter().collect();
+    for (file, _) in executables {
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    let aliases: Vec<_> = list(&app["aliases"])
+        .map(text)
+        .filter(|alias| !alias.is_empty())
+        .collect();
+    let steam = list(&app["third_party_skus"])
+        .filter(|sku| sku["distributor"] == "steam")
+        .find_map(|sku| identifier(&sku["id"]));
+    Some(json!({
+        "id": identifier(&app["id"]), "name": name, "aliases": aliases,
+        "hook": app["hook"] == true, "executables": files,
+        "preferred_executable": preferred, "has_executable": preferred.is_some(),
+        "steam_id": steam, "icon": identifier(&app["icon_hash"])
+    }))
+}
+
+fn icon_url(game: &Value, size: u16) -> Option<String> {
+    let id = text(&game["id"]);
+    let icon = text(&game["icon"]);
+    if id.is_empty() || icon.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "https://cdn.discordapp.com/app-icons/{id}/{icon}.png?size={size}"
+    ))
+}
+
+fn artwork(game: &Value, path: &str, fallback_size: u16) -> Option<String> {
+    let steam = text(&game["steam_id"]);
+    if steam.is_empty() {
+        return icon_url(game, fallback_size);
+    }
+    Some(format!(
+        "https://cdn.cloudflare.steamstatic.com/steam/apps/{steam}/{path}.jpg"
+    ))
+}
+
+fn now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
+}
+
+// Keep the v3 JSON format so users can open their old library offline.
+fn read_cache(path: &Path) -> Option<(Vec<Value>, bool)> {
+    if fs::metadata(path).ok()?.len() > MAX_BYTES as u64 {
+        return None;
+    }
+    let bytes = fs::read(path).ok()?;
+    let mut payload: Value =
+        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).ok()?;
+    if payload["version"] != CACHE_VERSION {
+        return None;
+    }
+    let fresh = payload["fetched_at"]
+        .as_f64()
+        .is_some_and(|at| now() - at <= MAX_AGE);
+    let mut games = std::mem::take(payload["games"].as_array_mut()?);
+    games.retain(|game| !text(&game["name"]).is_empty());
+    (!games.is_empty()).then_some((games, fresh))
+}
+
+fn write_cache(dir: &Path, games: &mut Vec<Value>) -> io::Result<()> {
+    let mut payload = json!({"version": CACHE_VERSION, "fetched_at": now(), "count": games.len()});
+    // Move the array in and back to avoid cloning tens of thousands of games.
+    payload["games"] = Value::Array(std::mem::take(games));
+    let result = write_json(dir, CACHE_FILE, &payload);
+    if let Value::Array(entries) = payload["games"].take() {
+        *games = entries;
+    }
+    result
+}
+
+fn client() -> Result<ureq::Agent, native_tls::Error> {
+    Ok(ureq::AgentBuilder::new()
+        .tls_connector(Arc::new(native_tls::TlsConnector::new()?))
+        .user_agent(USER_AGENT)
+        .build())
+}
+
+fn download(progress: impl Fn(f64)) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    let response = client()?
+        .get(&format!("{ENDPOINT}/detectable"))
+        .timeout(Duration::from_secs(60))
+        .set("Accept", "application/json")
+        .call()?;
+    let total = response
+        .header("Content-Length")
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut reader = response.into_reader();
+    let mut bytes = Vec::with_capacity(total.min(MAX_BYTES));
+    let mut buffer = vec![0; 256 * 1024];
+    loop {
+        let count = reader.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        if bytes.len() + count > MAX_BYTES {
+            return Err("Le catalogue téléchargé dépasse la taille maximale.".into());
+        }
+        bytes.extend_from_slice(&buffer[..count]);
+        if total > 0 {
+            progress((bytes.len() as f64 / total as f64).min(0.95));
+        }
+    }
+    progress(0.97);
+    let apps: Vec<Value> =
+        serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))?;
+    drop(bytes);
+    let games: Vec<_> = apps
+        .into_iter()
+        .filter_map(|app| parse_game(&app))
+        .collect();
+    if games.is_empty() {
+        return Err("La liste téléchargée est vide.".into());
+    }
+    Ok(games)
+}
+
+struct Entry {
+    game: Value,
+    name: String,
+    searchable: String,
+}
+
+impl Entry {
+    fn new(game: Value) -> Self {
+        let name = normalize(text(&game["name"]));
+        let mut searchable = name.clone();
+        for value in list(&game["aliases"]).chain(list(&game["executables"])) {
+            searchable.push(' ');
+            searchable.push_str(&normalize(text(value)));
+        }
+        Self {
+            game,
+            name,
+            searchable,
+        }
+    }
+
+    fn rank(&self, query: &str) -> (u8, &str) {
+        let priority = if self.name == query {
+            0
+        } else if self.name.starts_with(query) {
+            1
+        } else if self.name.contains(query) {
+            2
+        } else {
+            3
+        };
+        (priority, &self.name)
+    }
+}
+
+#[derive(Default)]
+struct Library {
+    entries: Vec<Entry>,
+    by_id: HashMap<String, usize>,
+    loading: bool,
+    progress: f64,
+    source: Option<&'static str>,
+    error: Option<String>,
+}
+
+impl Library {
+    fn build(games: Vec<Value>, source: &'static str) -> Self {
+        let mut by_id = HashMap::with_capacity(games.len());
+        let mut entries = Vec::with_capacity(games.len());
+        for game in games {
+            if let Some(id) = identifier(&game["id"]) {
+                by_id.insert(id, entries.len());
+            }
+            entries.push(Entry::new(game));
+        }
+        Self {
+            entries,
+            by_id,
+            progress: 1.0,
+            source: Some(source),
+            ..Self::default()
+        }
+    }
+
+    fn lookup(&self, id: &str) -> Option<&Entry> {
+        self.by_id.get(id).map(|&index| &self.entries[index])
+    }
+}
+
+#[derive(Clone)]
+pub struct Catalog {
+    data_dir: PathBuf,
+    library: Arc<Mutex<Library>>,
+    resolved: Arc<Mutex<HashMap<String, Value>>>,
+}
+
+impl Catalog {
+    pub fn new(data_dir: PathBuf) -> Self {
+        let catalog = Self {
+            data_dir,
+            library: Default::default(),
+            resolved: Default::default(),
+        };
+        catalog.start(false);
+        catalog
+    }
+
+    fn start(&self, force: bool) -> Value {
+        let mut library = self.library.lock().unwrap();
+        if library.loading {
+            return json!({"ok": true, "already": true});
+        }
+        library.loading = true;
+        library.error = None;
+        library.progress = 0.0;
+        drop(library);
+        let catalog = self.clone();
+        std::thread::spawn(move || catalog.load(force));
+        json!({"ok": true})
+    }
+
+    fn load(&self, force: bool) {
+        let cache_path = self.data_dir.join(CACHE_FILE);
+        let cached = if force {
+            None
+        } else {
+            read_cache(&cache_path).or_else(|| {
+                let legacy = self
+                    .data_dir
+                    .parent()?
+                    .join("DiscordFakeGame")
+                    .join(CACHE_FILE);
+                let (mut games, fresh) = read_cache(&legacy)?;
+                if fresh && !cache_path.exists() {
+                    let _ = write_cache(&self.data_dir, &mut games);
+                }
+                Some((games, fresh))
+            })
+        };
+        if let Some((games, true)) = cached {
+            let ready = Library::build(games, "cache");
+            *self.library.lock().unwrap() = ready;
+            return;
+        }
+        match download(|progress| self.library.lock().unwrap().progress = progress) {
+            Ok(mut games) => {
+                let error = write_cache(&self.data_dir, &mut games).err();
+                let mut ready = Library::build(games, "api");
+                ready.error = error.map(|err| format!("Échec de l’écriture du cache ({err})."));
+                *self.library.lock().unwrap() = ready;
+            }
+            Err(error) => {
+                let fallback = cached
+                    .or_else(|| read_cache(&cache_path))
+                    .map(|(games, _)| Library::build(games, "cache"));
+                let mut library = self.library.lock().unwrap();
+                if library.entries.is_empty()
+                    && let Some(ready) = fallback
+                {
+                    *library = ready;
+                }
+                library.loading = false;
+                let status = if library.entries.is_empty() {
+                    "aucun cache local"
+                } else {
+                    "catalogue local utilisé"
+                };
+                library.error = Some(format!("Réseau indisponible ({error}), {status}."));
+            }
+        }
+    }
+
+    pub fn state(&self) -> Value {
+        let library = self.library.lock().unwrap();
+        let state = if library.loading {
+            "loading"
+        } else if library.entries.is_empty() {
+            "error"
+        } else {
+            "ready"
+        };
+        json!({
+            "state": state, "count": library.entries.len(), "error": library.error,
+            "source": library.source, "progress": library.progress
+        })
+    }
+
+    pub fn refresh(&self) -> Value {
+        self.start(true)
+    }
+
+    pub fn game(&self, id: &str) -> Option<Value> {
+        self.library
+            .lock()
+            .unwrap()
+            .lookup(id)
+            .map(|entry| entry.game.clone())
+    }
+
+    pub fn item(&self, game: &Value, favorites: &[String]) -> Value {
+        let exe = &game["preferred_executable"];
+        json!({
+            "id": game["id"], "name": game["name"].as_str().unwrap_or("?"),
+            "exe": exe, "hasExe": !text(exe).is_empty(), "steam": game["steam_id"],
+            "icon": icon_url(game, 128), "portrait": artwork(game, "library_600x900", 256),
+            "banner": artwork(game, "header", 512),
+            "fav": favorites.iter().any(|id| id == text(&game["id"]))
+        })
+    }
+
+    fn recent(&self, library: &Library, snap: &Value, favorites: &[String]) -> Value {
+        let id = text(&snap["id"]);
+        let mut item = match library.lookup(id) {
+            Some(entry) => self.item(&entry.game, favorites),
+            None => json!({
+                "id": snap["id"], "name": snap["name"].as_str().unwrap_or("?"),
+                "exe": snap["exe"], "steam": snap["steam"], "icon": snap["icon"],
+                "portrait": snap["portrait"], "banner": snap["banner"],
+                "fav": favorites.iter().any(|fav| fav == id)
+            }),
+        };
+        let method = snap["method"].as_str().unwrap_or("rpc");
+        if method == "process" && !text(&snap["exe"]).is_empty() {
+            item["exe"] = snap["exe"].clone();
+        }
+        item["hasExe"] = json!(!text(&item["exe"]).is_empty());
+        item["method"] = json!(method);
+        item["durationMinutes"] = json!(snap["durationMinutes"].as_u64().unwrap_or(0));
+        item["visibleWindow"] = json!(snap["visibleWindow"] == true);
+        item
+    }
+
+    pub fn search(&self, args: &[Value], favorites: &[String], recents: &[Value]) -> Value {
+        let query = normalize(args.first().map(text).unwrap_or(""));
+        let tab = args.get(1).map(text).unwrap_or("all");
+        let offset = args.get(2).and_then(Value::as_u64).unwrap_or(0) as usize;
+        let limit = args
+            .get(3)
+            .and_then(Value::as_i64)
+            .filter(|&n| n != 0)
+            .unwrap_or(60)
+            .clamp(1, 120) as usize;
+        let library = self.library.lock().unwrap();
+        let page = |total: usize, items: Vec<Value>| json!({"items":items, "total":total, "hasMore":offset.saturating_add(limit) < total});
+        if tab == "recents" {
+            let matches: Vec<_> = recents
+                .iter()
+                .map(|snap| self.recent(&library, snap, favorites))
+                .filter(|item| query.is_empty() || normalize(text(&item["name"])).contains(&query))
+                .collect();
+            return page(
+                matches.len(),
+                matches.into_iter().skip(offset).take(limit).collect(),
+            );
+        }
+        let mut entries: Vec<_> = if tab == "favorites" {
+            favorites
+                .iter()
+                .filter_map(|id| library.lookup(id))
+                .collect()
+        } else {
+            library.entries.iter().collect()
+        };
+        if !query.is_empty() {
+            entries.retain(|entry| entry.searchable.contains(&query));
+        }
+        if !query.is_empty() || tab == "favorites" {
+            entries.sort_by(|a, b| a.rank(&query).cmp(&b.rank(&query)));
+        }
+        let items = entries
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .map(|entry| self.item(&entry.game, favorites))
+            .collect();
+        page(entries.len(), items)
+    }
+
+    pub fn resolve(&self, id: &str) -> Value {
+        let id = id.trim();
+        let missing = json!({"ok": true, "found": false});
+        if !(10..=20).contains(&id.len()) || !id.bytes().all(|ch| ch.is_ascii_digit()) {
+            return missing;
+        }
+        if let Some(game) = self.game(id) {
+            return json!({
+                "ok": true, "found": true, "name": game["name"],
+                "icon": icon_url(&game, 256), "banner": artwork(&game, "header", 512)
+            });
+        }
+        if let Some(app) = self.resolved.lock().unwrap().get(id) {
+            return app.clone();
+        }
+        let Ok(client) = client() else {
+            return missing;
+        };
+        let Some(app) = client
+            .get(&format!("{ENDPOINT}/{id}/public"))
+            .timeout(Duration::from_secs(6))
+            .call()
+            .ok()
+            .and_then(|response| response.into_json::<Value>().ok())
+        else {
+            return missing;
+        };
+        let icon = icon_url(&json!({"id": id, "icon": app["icon"]}), 256);
+        let result = json!({
+            "ok": true, "found": !text(&app["name"]).is_empty(),
+            "name": app["name"], "icon": icon, "banner": icon
+        });
+        self.resolved
+            .lock()
+            .unwrap()
+            .insert(id.to_owned(), result.clone());
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_legacy_bom_and_refreshes_timestamp_without_losing_games() {
+        let dir = std::env::temp_dir().join(format!("orbs-catalog-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join(CACHE_FILE);
+        let legacy = json!({"version":3, "fetched_at":1.0, "games":[{"name":"Été","id":"7"}]});
+        fs::write(&file, format!("\u{feff}{legacy}")).unwrap();
+        let (mut games, fresh) = read_cache(&file).unwrap();
+        assert!(!fresh);
+        write_cache(&dir, &mut games).unwrap();
+        assert_eq!(games[0]["name"], "Été");
+        assert_eq!(read_cache(&file), Some((games, true)));
+        fs::remove_file(file).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn windows_executables_and_artwork() {
+        let game = parse_game(&json!({
+            "id": 123456789012345678_u64, "name": " Jeu ", "icon_hash": "abc",
+            "third_party_skus": [{"distributor":"steam","id":420}],
+            "executables": [
+                {"name":"go.exe","is_launcher":true}, {"name":">javaw.exe"},
+                {"name":"unix","os":"linux"}, {"name":"bin/game.exe","os":"win32"},
+                {"name":"bin/game.exe"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(game["id"], "123456789012345678");
+        assert_eq!(game["executables"], json!(["bin/game.exe", "go.exe"]));
+        assert_eq!(game["preferred_executable"], "bin/game.exe");
+        assert!(
+            artwork(&game, "header", 512)
+                .unwrap()
+                .ends_with("/420/header.jpg")
+        );
+    }
+
+    #[test]
+    fn search_ranking_pagination_and_recent_overrides() {
+        let games = vec![
+            json!({"id":"1","name":"Autre","aliases":["Été"],"preferred_executable":"jeu.exe"}),
+            json!({"id":"2","name":"Été indien"}),
+            json!({"id":"3","name":"ÉTÉ"}),
+        ];
+        let catalog = Catalog {
+            data_dir: PathBuf::new(),
+            library: Arc::new(Mutex::new(Library::build(games, "cache"))),
+            resolved: Default::default(),
+        };
+        let result = catalog.search(&[json!("ete"), json!("all"), json!(1), json!(1)], &[], &[]);
+        assert_eq!(result["total"], 3);
+        assert_eq!(result["hasMore"], true);
+        assert_eq!(result["items"][0]["id"], "2");
+        let recent = json!({"id":"1","method":"process","exe":"alt.exe","durationMinutes":4});
+        let items = catalog.search(&[json!(""), json!("recents")], &["1".into()], &[recent]);
+        assert_eq!(items["items"][0]["exe"], "alt.exe");
+        assert_eq!(items["items"][0]["fav"], true);
+        assert_eq!(items["items"][0]["durationMinutes"], 4);
+    }
+}
