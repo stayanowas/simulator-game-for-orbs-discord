@@ -4,7 +4,7 @@
 
 **Orbs 3.1 · Windows x64** &nbsp; [Français](#français) · [English](#english)
 
-[**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases)
+[**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
 
 ## Français
 
@@ -45,7 +45,7 @@ Le fichier obtenu est `target\release\Orbs.exe`. Le script `build.rs` compile le
 
 ## English
 
-[**Download Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs.exe) and double-click it on Windows 10 or 11 x64. The [full ZIP](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs-complet-Windows-x64.zip) includes the same executable, source code, assets and tests. Extract it and open `Orbs\Orbs.exe`. The app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Internet access is needed for the initial catalogue download and artwork. Open the Discord desktop app to use Rich Presence.
+[**Download Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) and double-click it on Windows 10 or 11 x64. The [full ZIP](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) includes the same executable, source code, assets and tests. Extract it and open `Orbs\Orbs.exe`. The app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Internet access is needed for the initial catalogue download and artwork. Open the Discord desktop app to use Rich Presence.
 
 Browse games, search by name or executable, save favourites and presets, and manage timed sessions. Rich Presence uses local Discord IPC. Process mode runs a small embedded Rust session program with an optional window. Each session has a separate directory and stops when Orbs closes. Set the duration to 0 for an unlimited session. Discord controls activity detection and quest progress.
 
