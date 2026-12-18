@@ -144,12 +144,11 @@ impl Bridge {
             .is_some_and(|r| r["appId"] == payload["appId"]);
         let result = if process {
             let mut session = payload.clone();
-            if let Some(item) = &game {
-                for key in ["icon", "banner"] {
-                    if session[key].as_str().is_none_or(str::is_empty) {
-                        session[key] = item[key].clone();
-                    }
-                }
+            session["icon"] = json!(self.catalog.session_icon_url(payload, game.as_ref()));
+            if let Some(item) = &game
+                && session["banner"].as_str().is_none_or(str::is_empty)
+            {
+                session["banner"] = item["banner"].clone();
             }
             self.processes.launch(&session, &self.store.settings)
         } else {

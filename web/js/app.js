@@ -818,7 +818,7 @@ function renderPresets() {
         try {
           await launch({ method: "process", gameId: "preset:" + preset.id, name: preset.name,
             exe: preset.exe, durationMinutes: Number(preset.durationMinutes) || 0,
-            visibleWindow: !!preset.visibleWindow });
+            visibleWindow: !!preset.visibleWindow, icon: preset.icon });
         } finally { btn.disabled = false; }
         return;
       }
@@ -1103,8 +1103,8 @@ async function boot() {
   state.running = res.running || null;
   state.runningGames = res.runningGames || [];
   state.dataDir = res.dataDir || "";
-  $("#versionTag").textContent = "v" + String(res.version || "3.0").split(".").slice(0, 2).join(".");
-  $("#aboutVersion").textContent = "v" + (res.version || "3.0.0");
+  $("#versionTag").textContent = "v" + String(res.version || "3.1").split(".").slice(0, 2).join(".");
+  $("#aboutVersion").textContent = "v" + (res.version || "3.1.0");
 
   applyTheme();
   applyI18n(document);

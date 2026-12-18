@@ -321,7 +321,7 @@ test("process presets use stable process IDs without checking Discord first", as
     status() { calls.push(["status"]); return { runningGames: [] }; },
     bootstrap: async () => ({ recents: [] }),
   } });
-  app.state.presets = [{ id: "manual", method: "process", name: "Manual", exe: "game.exe", durationMinutes: 10, visibleWindow: true }];
+  app.state.presets = [{ id: "manual", method: "process", name: "Manual", exe: "game.exe", durationMinutes: 10, visibleWindow: true, icon: "test.png" }];
   const button = element({ presetPlay: "manual" });
   app.getNode("#presetGrid").queries.set("[data-preset-play]", [button]);
   app.renderPresets();
@@ -329,6 +329,7 @@ test("process presets use stable process IDs without checking Discord first", as
   assert.equal(calls[0][0], "launch");
   assert.equal(calls[0][1].method, "process");
   assert.equal(calls[0][1].gameId, "preset:manual");
+  assert.equal(calls[0][1].icon, "test.png");
   assert.equal(calls[0][1].visibleWindow, true);
   assert.equal(button.disabled, false);
 });

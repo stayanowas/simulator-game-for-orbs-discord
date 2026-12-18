@@ -1,14 +1,17 @@
 use crate::store::write_json;
+use regex::Regex;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use unicode_normalization::{UnicodeNormalization, char::canonical_combining_class};
 
 const ENDPOINT: &str = "https://discord.com/api/v10/applications";
+const APP_ICONS: &str = "https://cdn.discordapp.com/app-icons/";
+const MAX_ICON_BYTES: u64 = 1024 * 1024;
 const CACHE_FILE: &str = "discord_games_cache.json";
 const CACHE_VERSION: u64 = 3;
 const MAX_AGE: f64 = 7.0 * 24.0 * 3600.0;
@@ -88,9 +91,73 @@ fn icon_url(game: &Value, size: u16) -> Option<String> {
     if id.is_empty() || icon.is_empty() {
         return None;
     }
-    Some(format!(
-        "https://cdn.discordapp.com/app-icons/{id}/{icon}.png?size={size}"
-    ))
+    Some(format!("{APP_ICONS}{id}/{icon}.png?size={size}"))
+}
+
+// Only retain a numeric application ID and a Discord asset hash. A preset can
+// contain an arbitrary string, so never give its original URL to the HTTP client.
+fn icon_path(url: &str) -> Option<&str> {
+    static PATH: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\A([0-9]{10,20}/(?:a_)?[0-9a-f]{32}\.png)(?:\?size=[0-9]{1,4})?\z").unwrap()
+    });
+    Some(
+        PATH.captures(url.strip_prefix(APP_ICONS)?)?
+            .get(1)?
+            .as_str(),
+    )
+}
+
+fn read_icon(reader: impl Read) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_ICON_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() as u64 > MAX_ICON_BYTES
+        || !bytes.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+        || !bytes.ends_with(b"\0\0\0\0IEND\xaeB\x60\x82")
+    {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    ((1..=512).contains(&width) && (1..=512).contains(&height)).then_some(bytes)
+}
+
+pub fn session_icon(url: &str, data_dir: &Path) -> Option<Vec<u8>> {
+    let path = icon_path(url)?;
+    let dir = data_dir.join("icons");
+    let cache = dir.join(path.replace('/', "-"));
+    if let Some(bytes) = fs::File::open(&cache).ok().and_then(read_icon) {
+        return Some(bytes);
+    }
+
+    let response = client_builder()
+        .ok()?
+        .redirects(0)
+        .build()
+        .get(&format!("{APP_ICONS}{path}?size=128"))
+        .set("Accept", "image/png")
+        .timeout(Duration::from_secs(5))
+        .call()
+        .ok()?;
+    if response.status() != 200 || response.content_type() != "image/png" {
+        return None;
+    }
+    let bytes = read_icon(response.into_reader())?;
+    // The icon hash changes with the image. Publish only a complete file, even
+    // when several sessions launch at the same time or the cache is read-only.
+    let temp = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    if fs::create_dir_all(&dir).is_ok()
+        && let Ok(mut file) = fs::File::create_new(&temp)
+    {
+        let written = file.write_all(&bytes);
+        drop(file);
+        if written.is_err() || fs::rename(&temp, &cache).is_err() {
+            let _ = fs::remove_file(temp);
+        }
+    }
+    Some(bytes)
 }
 
 fn artwork(game: &Value, path: &str, fallback_size: u16) -> Option<String> {
@@ -140,15 +207,15 @@ fn write_cache(dir: &Path, games: &mut Vec<Value>) -> io::Result<()> {
     result
 }
 
-fn client() -> Result<ureq::Agent, native_tls::Error> {
+fn client_builder() -> Result<ureq::AgentBuilder, native_tls::Error> {
     Ok(ureq::AgentBuilder::new()
         .tls_connector(Arc::new(native_tls::TlsConnector::new()?))
-        .user_agent(USER_AGENT)
-        .build())
+        .user_agent(USER_AGENT))
 }
 
 fn download(progress: impl Fn(f64)) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
-    let response = client()?
+    let response = client_builder()?
+        .build()
         .get(&format!("{ENDPOINT}/detectable"))
         .timeout(Duration::from_secs(60))
         .set("Accept", "application/json")
@@ -366,6 +433,61 @@ impl Catalog {
             .map(|entry| entry.game.clone())
     }
 
+    pub fn session_icon_url(&self, payload: &Value, game: Option<&Value>) -> Option<String> {
+        let supplied = text(&payload["icon"]);
+        let canonical = game.map(|item| text(&item["icon"])).unwrap_or("");
+        for url in [canonical, supplied] {
+            if let Some(path) = icon_path(url) {
+                return Some(format!("{APP_ICONS}{path}?size=128"));
+            }
+        }
+        // A known game with no artwork must not inherit another game's icon.
+        if game.is_some() {
+            return None;
+        }
+
+        // Manual sessions and legacy presets have no catalogue ID. Prefer exact
+        // titles and paths over executable basenames shared by several games.
+        let name = normalize(text(&payload["name"]));
+        let exe = text(&payload["exe"]).replace('\\', "/");
+        let basename = exe.rsplit('/').next().unwrap_or("");
+        let library = self.library.lock().unwrap();
+        let mut best = (false, 0, false);
+        let mut selected = None;
+        for entry in &library.entries {
+            let title = !name.is_empty() && entry.name == name;
+            let path_match = list(&entry.game["executables"])
+                .map(|v| {
+                    let file = text(v);
+                    if file.eq_ignore_ascii_case(&exe) {
+                        2
+                    } else if file
+                        .rsplit(['/', '\\'])
+                        .next()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(basename))
+                    {
+                        1
+                    } else {
+                        0
+                    }
+                })
+                .max()
+                .unwrap_or(0);
+            if !title && path_match == 0 {
+                continue;
+            }
+            let preferred = text(&entry.game["preferred_executable"]).eq_ignore_ascii_case(&exe);
+            let score = (title, path_match, preferred);
+            if score > best {
+                best = score;
+                selected = Some(&entry.game);
+            } else if score == best {
+                selected = None;
+            }
+        }
+        icon_url(selected?, 128).filter(|url| icon_path(url).is_some())
+    }
+
     pub fn item(&self, game: &Value, favorites: &[String]) -> Value {
         let exe = &game["preferred_executable"];
         json!({
@@ -460,10 +582,11 @@ impl Catalog {
         if let Some(app) = self.resolved.lock().unwrap().get(id) {
             return app.clone();
         }
-        let Ok(client) = client() else {
+        let Ok(client) = client_builder() else {
             return missing;
         };
         let Some(app) = client
+            .build()
             .get(&format!("{ENDPOINT}/{id}/public"))
             .timeout(Duration::from_secs(6))
             .call()
@@ -488,6 +611,58 @@ impl Catalog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_icon_uses_canonical_artwork_and_cached_png_only() {
+        let dir = std::env::temp_dir().join(format!("orbs-icons-{}", uuid::Uuid::new_v4()));
+        let icons = dir.join("icons");
+        fs::create_dir_all(&icons).unwrap();
+        let path = "123456789012345678/0123456789abcdef0123456789abcdef.png";
+        let png = include_bytes!("../web/assets/icon-256.png");
+        fs::write(icons.join(path.replace('/', "-")), png).unwrap();
+        let url = format!("{APP_ICONS}{path}?size=256");
+        assert_eq!(session_icon(&url, &dir).as_deref(), Some(png.as_slice()));
+        for invalid in [
+            format!("https://example.org/{path}"),
+            format!("{APP_ICONS}../{path}"),
+            format!("{url}&redirect=1"),
+            format!("{APP_ICONS}{path}/extra"),
+        ] {
+            assert!(icon_path(&invalid).is_none());
+        }
+        assert!(read_icon(&png[..48]).is_none());
+        assert!(read_icon(io::repeat(0)).is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn manual_icon_match_resolves_shared_executables_without_guessing() {
+        let games = vec![
+            json!({"id":"123456789012345678","icon":"0123456789abcdef0123456789abcdef",
+                "name":"Été","executables":["game.exe","x64/unique.exe"]}),
+            json!({"id":"223456789012345678","icon":"0123456789abcdef0123456789abcde0",
+                "name":"Other","executables":["game.exe"]}),
+        ];
+        let expected = icon_url(&games[0], 128);
+        let catalog = Catalog {
+            data_dir: PathBuf::new(),
+            library: Arc::new(Mutex::new(Library::build(games, "cache"))),
+            resolved: Default::default(),
+        };
+        let mut payload = json!({"name":"Manual","exe":"game.exe"});
+        assert_eq!(catalog.session_icon_url(&payload, None), None);
+        payload["name"] = json!("ete");
+        assert_eq!(catalog.session_icon_url(&payload, None), expected);
+        payload["name"] = json!("Custom");
+        payload["exe"] = json!(r"Bin\UNIQUE.EXE");
+        assert_eq!(catalog.session_icon_url(&payload, None), expected);
+        let known = catalog.item(&catalog.game("223456789012345678").unwrap(), &[]);
+        payload["icon"] = json!(expected);
+        assert_eq!(
+            catalog.session_icon_url(&payload, Some(&known)).unwrap(),
+            known["icon"]
+        );
+    }
 
     #[test]
     fn reads_legacy_bom_and_refreshes_timestamp_without_losing_games() {

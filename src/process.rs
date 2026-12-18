@@ -5,7 +5,9 @@ use std::{
     fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
+    sync::Arc,
+    thread,
     time::Instant,
 };
 use uuid::Uuid;
@@ -70,6 +72,7 @@ pub fn options(payload: &Value) -> Result<Value, String> {
 
 struct Session {
     child: Child,
+    pipe: Option<Arc<ChildStdin>>,
     info: Value,
     started: Instant,
     directory: PathBuf,
@@ -78,18 +81,23 @@ struct Session {
 impl Drop for Session {
     fn drop(&mut self) {
         // Only the child we created can be stopped. No lookup by executable name or PID.
-        drop(self.child.stdin.take());
+        drop(self.pipe.take());
         let _ = self.child.wait();
         let _ = fs::remove_dir_all(&self.directory);
     }
+}
+
+struct VisibleWindow<'a> {
+    name: &'a str,
+    language: &'a str,
+    group: String,
 }
 
 fn spawn(
     directory: &Path,
     relative: &str,
     minutes: u64,
-    visible: bool,
-    name: &str,
+    window: Option<VisibleWindow<'_>>,
 ) -> io::Result<Child> {
     let path = directory.join(relative);
     fs::create_dir_all(path.parent().unwrap())?;
@@ -102,8 +110,8 @@ fn spawn(
         .current_dir(directory)
         .arg("--orbs-session")
         .arg(minutes.to_string());
-    if visible {
-        command.arg(name);
+    if let Some(window) = window {
+        command.args([window.name, window.language, &window.group]);
     }
     command
         .stdin(Stdio::piped())
@@ -112,15 +120,33 @@ fn spawn(
         .spawn()
 }
 
+// Keep the window responsive while the icon loads. A pending download holds
+// only a weak reference so closing a session immediately closes its input.
+fn send_icon(pipe: &Arc<ChildStdin>, url: &str, data_dir: &Path) {
+    let pipe = Arc::downgrade(pipe);
+    let url = url.to_owned();
+    let data_dir = data_dir.to_owned();
+    thread::spawn(move || {
+        let Some(png) = crate::catalog::session_icon(&url, &data_dir) else {
+            return;
+        };
+        let Some(writer) = pipe.upgrade() else { return };
+        let mut output = writer.as_ref();
+        if output.write_all(&(png.len() as u32).to_le_bytes()).is_ok() {
+            let _ = output.write_all(&png);
+        }
+    });
+}
+
 pub struct Processes {
-    root: PathBuf,
+    data_dir: PathBuf,
     sessions: Vec<Session>,
 }
 
 impl Processes {
     pub fn new(dir: PathBuf) -> Self {
         Self {
-            root: dir.join("sessions"),
+            data_dir: dir,
             sessions: Vec::new(),
         }
     }
@@ -148,13 +174,23 @@ impl Processes {
                 )
             });
         let id = Uuid::new_v4().simple().to_string();
-        let folder = self.root.join(&id);
-        fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
+        let root = self.data_dir.join("sessions");
+        let folder = root.join(&id);
+        fs::create_dir_all(&root).map_err(|e| e.to_string())?;
         fs::create_dir(&folder).map_err(|e| e.to_string())?;
-        let child = spawn(&folder, exe, minutes, visible, name).map_err(|e| {
+        let window = visible.then(|| VisibleWindow {
+            name,
+            language: settings["lang"].as_str().unwrap_or("fr"),
+            group: format!("{:x}", Sha256::digest(game_id.as_bytes())),
+        });
+        let mut child = spawn(&folder, exe, minutes, window).map_err(|e| {
             let _ = fs::remove_dir_all(&folder);
             format!("Démarrage impossible : {e}")
         })?;
+        let pipe = Arc::new(child.stdin.take().expect("piped session stdin"));
+        if visible && let Some(url) = payload["icon"].as_str() {
+            send_icon(&pipe, url, &self.data_dir);
+        }
         let info = json!({
             "instanceId":id, "kind":"process", "gameId":game_id, "name":name,
             "exe":image, "relativeExe":exe, "durationMinutes":minutes,
@@ -163,6 +199,7 @@ impl Processes {
         });
         self.sessions.push(Session {
             child,
+            pipe: Some(pipe),
             info: info.clone(),
             started: Instant::now(),
             directory: folder,
@@ -248,7 +285,7 @@ mod tests {
         assert!(manager.stop(first["instanceId"].as_str().unwrap()));
         assert_eq!(manager.active()[0]["instanceId"], second["instanceId"]);
         assert_eq!(manager.stop_all(), 1);
-        assert_eq!(fs::read_dir(&manager.root).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(dir.join("sessions")).unwrap().count(), 0);
         fs::remove_dir_all(dir).unwrap();
     }
 }

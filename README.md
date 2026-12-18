@@ -2,7 +2,7 @@
 
 <img src="web/assets/icon-256.png" width="86" align="right" alt="Orbs">
 
-**Orbs 3.0 · Windows x64** &nbsp; [Français](#français) · [English](#english)
+**Orbs 3.1 · Windows x64** &nbsp; [Français](#français) · [English](#english)
 
 [**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases)
 
@@ -17,11 +17,14 @@ Orbs fonctionne sous Windows 10 et 11 x64 avec [Microsoft Edge WebView2 Runtime]
 - **Bibliothèque** · Recherche par nom, alias ou fichier exécutable. Ouvre la fiche d’un jeu pour l’ajouter aux favoris ou choisir un mode d’activité.
 - **Rich Presence** · Personnalise les détails, l’état, l’image et le temps affiché. Orbs communique avec Discord via son canal IPC local. Une seule présence est active à la fois.
 - **Processus** · Lance des sessions indépendantes, avec une fenêtre facultative et une minuterie de 0 à 1 440 minutes. La valeur 0 désactive la minuterie. Arrête une session individuellement ou utilise **Tout arrêter**.
+- **Fenêtres de simulation** · Active « Afficher la petite fenêtre du processus ». Clique sur **—** pour la réduire et laisser la simulation active. Windows distingue les jeux par leur nom et leur icône dans la barre des tâches. Le logo Orbs sert de secours si l’icône du jeu est indisponible. **Arrêter** ou **×** ferme uniquement la session concernée.
 - **Personnalisé** · Enregistre tes configurations et retrouve tes dernières activités dans **Récents**.
 - **Diagnostic** · Consulte l’état de Discord, les canaux IPC, le catalogue et les détections récentes.
 - **Quêtes Discord** · Le lecteur expérimental consulte les libellés accessibles de la page Quêtes déjà ouverte dans Discord. Le résultat dépend du contenu visible. La détection d’une activité et la progression des quêtes dépendent de Discord.
 
 ### Données et fonctionnement
+
+Orbs récupère les icônes du catalogue auprès de Discord et les conserve dans `%LOCALAPPDATA%\Orbs\icons`. Pour les presets et les sessions manuelles, Orbs recherche une correspondance dans le catalogue à partir du nom du jeu et de l’exécutable.
 
 Cette édition reprend l’interface HTML, CSS et JavaScript de la [version Python 2.1.0](https://github.com/stayanowas/simulator-game-for-orbs/tree/d9e6e090037b2598ff51420476bae61919cf4940). Rust gère la fenêtre, les échanges avec Discord, le catalogue, les sessions et les fichiers de données. Le lecteur de quêtes utilise Windows PowerShell et les API d’accessibilité de Windows à la demande.
 
@@ -45,6 +48,8 @@ Le fichier obtenu est `target\release\Orbs.exe`. Le script `build.rs` compile le
 [**Download Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs.exe) and double-click it on Windows 10 or 11 x64. The [full ZIP](https://github.com/stayanowas/simulator-game-for-orbs-fait-avec-du-rust/releases/latest/download/Orbs-complet-Windows-x64.zip) includes the same executable, source code, assets and tests. Extract it and open `Orbs\Orbs.exe`. The app uses the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Internet access is needed for the initial catalogue download and artwork. Open the Discord desktop app to use Rich Presence.
 
 Browse games, search by name or executable, save favourites and presets, and manage timed sessions. Rich Presence uses local Discord IPC. Process mode runs a small embedded Rust session program with an optional window. Each session has a separate directory and stops when Orbs closes. Set the duration to 0 for an unlimited session. Discord controls activity detection and quest progress.
+
+Enable **Show the small process window** to identify each game by name and icon in the Windows taskbar. Use **—** to minimise a running session and **Stop** or **×** to end it. Orbs caches Discord game icons locally and uses its own logo when an icon is unavailable.
 
 Settings, favourites, presets, history and the catalogue cache use the existing Windows 2.1 JSON formats in `%LOCALAPPDATA%\Orbs`. Diagnostics extract recent game detections from local Discord logs. The optional Quest Home reader uses Windows PowerShell and Windows accessibility labels on the visible Quests page. Orbs does not require Discord credentials.
 
