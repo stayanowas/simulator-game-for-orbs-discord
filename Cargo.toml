@@ -2,7 +2,7 @@
 # à l’affichage dans l’interface et dans les rapports de diagnostic.
 [package]
 name = "orbs"
-version = "3.2.0"
+version = "3.3.3"
 edition = "2024"
 publish = false
 description = "Orbs — Discord Activity Studio for Windows"
@@ -28,6 +28,8 @@ unicode-normalization = "0.1"
 ureq = { version = "2.12", default-features = false, features = ["json", "native-tls", "gzip"] }
 uuid = { version = "1", features = ["v4"] }
 winreg = "0.55"
+# La lecture des cartes utilise directement le service d’accessibilité de Windows.
+windows = { version = "0.61.3", features = ["Win32_System_Com", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"] }
 wry = { version = "0.53", default-features = false, features = ["protocol", "os-webview"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp",

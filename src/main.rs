@@ -107,7 +107,7 @@ fn serve(mut bridge: Bridge, requests: mpsc::Receiver<Work>, ui: EventLoopProxy<
                     let result = if req.method == "resolve_app" {
                         catalog.resolve(req.text())
                     } else {
-                        quests::snapshot()
+                        quests::snapshot(&catalog)
                     };
                     let _ = ui.send_event(Ui::Reply(req.id, result));
                 });

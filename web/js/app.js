@@ -1089,28 +1089,87 @@ function renderPresets() {
   });
 }
 
-/* ─────────────────────────── Diagnostic ─────────────────────────── */
-// Cette vue résume les libellés visibles dans la page Quêtes ouverte dans Discord.
-// Si la page est masquée, les résultats peuvent être absents ou incomplets.
-async function loadDiscordQuests() {
-  const status = $("#questsStatus");
-  const stats = $("#questsStats");
-  const list = $("#questsList");
-  status.textContent = t("quests.reading");
-  stats.innerHTML = "";
-  list.innerHTML = "";
-  const res = await api("discord_quest_snapshot");
-  if (!res || !res.ok) {
-    status.textContent = t(res && res.code === "discord_window_not_found" ? "quests.discordMissing" : "quests.prompt");
-    return;
-  }
-  status.textContent = t("quests.updated");
-  const cards = [[t("quests.balance"), res.balance == null ? "—" : res.balance, "Orbs"], [t("quests.completed"), fmtNum(res.completed), ""], [t("quests.pending"), fmtNum(res.pending), ""]];
-  stats.innerHTML = cards.map(([label, value, sub]) => `<div class="stat"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ""}</div>`).join("");
-  if (!res.quests || !res.quests.length) { list.innerHTML = `<div class="detect-empty">${esc(t("quests.noDetails"))}</div>`; return; }
-  list.innerHTML = res.quests.map((quest) => `<div class="detect-item"><span class="quest-state ${quest.status === "completed" ? "done" : "pending"}">${esc(t(quest.status === "completed" ? "quests.done" : "quests.todo"))}</span><div><div class="detect-game">${esc(quest.title)}</div><div class="stat-sub">${esc(quest.detail)}</div></div></div>`).join("");
+/* ─────────────────────────── Quêtes Discord ─────────────────────────── */
+// Une seule lecture à la fois. On efface les anciens noms dès le début pour
+// éviter de montrer les résultats précédents si Discord est fermé entre-temps.
+let questNames = [];
+
+async function startQuestGame(name) {
+  const page = await api("search_games", name, "all", 0, 120);
+  if (!Array.isArray(page?.items)) return "error";
+  // La lecture des cartes a déjà remplacé les alias connus par le titre officiel.
+  const game = page.items.find(g => g.name === name && g.exe && g.id);
+  if (!game) return "missing";
+  if (state.runningGames.some(g => String(g.gameId) === String(game.id))) return "active";
+  const result = await api("launch", {
+    method: "process", gameId: game.id, name: game.name, exe: game.exe,
+    icon: game.icon, banner: game.banner
+  });
+  if (!result?.ok) return "error";
+  state.running = result.running || null;
+  state.runningGames = result.runningGames || state.runningGames;
+  renderNowPlaying();
+  return "started";
 }
 
+async function launchQuestGames() {
+  const button = $("#questsLaunch");
+  const refresh = $("#questsRefresh");
+  if (button.disabled || refresh.disabled || !questNames.length) return;
+  button.disabled = refresh.disabled = true;
+  const results = [];
+  const status = $("#questsStatus");
+  try {
+    for (const name of questNames) {
+      status.textContent = t("quests.busy") + " " + (results.length + 1) + "/" + questNames.length;
+      try { results.push(await startQuestGame(name)); }
+      catch { results.push("error"); }
+      $("#questsList").innerHTML = questNames.map((title,i) =>
+        '<li><bdi>' + esc(title) + '</bdi>' + (results[i] ?
+          ' · <small>' + esc(t("quests." + results[i])) + '</small>' : '') + '</li>'
+      ).join("");
+    }
+    status.textContent = t("quests.done");
+    if (results.includes("started")) await refreshRecents();
+  } finally {
+    button.disabled = refresh.disabled = false;
+  }
+}
+
+async function loadDiscordQuests() {
+  const refresh = $("#questsRefresh");
+  if (refresh.disabled) return;
+  const status = $("#questsStatus");
+  const list = $("#questsList");
+  refresh.disabled = true;
+  questNames = [];
+  $("#questsLaunch").disabled = true;
+  status.textContent = t("quests.reading");
+  list.innerHTML = "";
+  try {
+    const res = await api("discord_quest_snapshot");
+    if (!res?.ok || !Array.isArray(res.games)) {
+      if (res?.code === "discord_window_not_found") status.textContent = t("quests.discordMissing");
+      else if (res?.code === "quest_window_minimized") status.textContent = t("quests.minimized");
+      else if (res?.code === "quest_home_not_visible") status.textContent = t("quests.prompt");
+      else status.textContent = t("quests.failed");
+      return;
+    }
+
+    const games = new Set();
+    for (const name of res.games) {
+      if (typeof name === "string" && name.trim()) games.add(name.trim());
+    }
+    questNames = [...games];
+    $("#questsLaunch").disabled = !games.size;
+    status.textContent = t(games.size ? "quests.games" : "quests.empty");
+    list.innerHTML = Array.from(games, (name) => `<li dir="auto">${esc(name)}</li>`).join("");
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+/* ─────────────────────────── Diagnostic ─────────────────────────── */
 // Le diagnostic distingue le client Discord ouvert, le canal disponible et la
 // connexion active. Les détections récentes proviennent du journal local de Discord.
 async function loadDiagnostics() {
@@ -1354,8 +1413,8 @@ async function boot() {
   state.running = res.running || null;
   state.runningGames = res.runningGames || [];
   state.dataDir = res.dataDir || "";
-  $("#versionTag").textContent = "v" + String(res.version || "3.2").split(".").slice(0, 2).join(".");
-  $("#aboutVersion").textContent = "v" + (res.version || "3.2.0");
+  $("#versionTag").textContent = "v" + (res.version || "3.3.3");
+  $("#aboutVersion").textContent = "v" + (res.version || "3.3.3");
 
   applyTheme();
   applyI18n(document);
@@ -1465,6 +1524,7 @@ function bindStatic() {
   bindSettings();
 
   $("#diagRefresh").onclick = loadDiagnostics;
+  $("#questsLaunch").onclick = launchQuestGames;
   $("#questsRefresh").onclick = loadDiscordQuests;
 
   // Raccourcis pour fermer un dialogue, rechercher un jeu ou arrêter la présence.

@@ -53,18 +53,18 @@ fn pipes() -> Vec<String> {
 
 /// Discord peut déjà être lancé alors que son canal de communication reste indisponible.
 /// Le diagnostic vérifie donc aussi le nom des processus en cours.
-fn discord_running() -> bool {
+pub(crate) fn discord_processes() -> Vec<u32> {
     // SAFETY: Windows reçoit la taille de la structure avant la première lecture.
-    // Orbs libère la liste une seule fois, même si la recherche aboutit dès le début.
+    // Orbs libère la liste une seule fois, après la dernière lecture.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
-            return false;
+            return Vec::new();
         }
         let mut entry: PROCESSENTRY32W = std::mem::zeroed();
         entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut more = Process32FirstW(snapshot, &mut entry);
-        let mut found = false;
+        let mut found = Vec::new();
         while more != 0 {
             let end = entry
                 .szExeFile
@@ -72,12 +72,16 @@ fn discord_running() -> bool {
                 .position(|&n| n == 0)
                 .unwrap_or(entry.szExeFile.len());
             let name = String::from_utf16_lossy(&entry.szExeFile[..end]);
-            if ["Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe"]
-                .iter()
-                .any(|candidate| name.eq_ignore_ascii_case(candidate))
+            if [
+                "Discord.exe",
+                "DiscordPTB.exe",
+                "DiscordCanary.exe",
+                "DiscordDevelopment.exe",
+            ]
+            .iter()
+            .any(|candidate| name.eq_ignore_ascii_case(candidate))
             {
-                found = true;
-                break;
+                found.push(entry.th32ProcessID);
             }
             more = Process32NextW(snapshot, &mut entry);
         }
@@ -466,7 +470,7 @@ impl Rpc {
     /// Décrit la disponibilité du client Discord, même sans présence active.
     pub fn state(&self) -> Value {
         let names = pipes();
-        json!({"running":discord_running(), "ipc":!names.is_empty(), "pipes":names, "version":version()})
+        json!({"running":!discord_processes().is_empty(), "ipc":!names.is_empty(), "pipes":names, "version":version()})
     }
 
     /// Indique si Orbs dispose d’une connexion et quel identifiant elle utilise.

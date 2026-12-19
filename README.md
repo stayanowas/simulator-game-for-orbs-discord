@@ -2,7 +2,7 @@
 
 <img src="web/assets/icon-256.png" width="86" align="right" alt="Orbs">
 
-**Orbs 3.2 · Windows x64** &nbsp; [Français](#français) · [English](#english)
+**Orbs 3.3.3 · Windows x64** &nbsp; [Français](#français) · [English](#english)
 
 [**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
 
@@ -22,13 +22,13 @@ Orbs fonctionne sous Windows 10 et 11 x64 avec [Microsoft Edge WebView2 Runtime]
 - **Fenêtres de simulation** · Active « Afficher la petite fenêtre du processus ». Clique sur **—** pour la réduire et laisser la simulation active. Windows distingue les jeux par leur nom et leur icône dans la barre des tâches. Le logo Orbs sert de secours si l’icône du jeu est indisponible. **Arrêter** ou **×** ferme uniquement la session concernée.
 - **Personnalisé** · Enregistre tes configurations et retrouve tes dernières activités dans **Récents**.
 - **Diagnostic** · Consulte l’état de Discord, les canaux IPC, le catalogue et les détections récentes.
-- **Quêtes Discord** · Le lecteur expérimental consulte les libellés accessibles de la page Quêtes déjà ouverte dans Discord. Le résultat dépend du contenu visible. La détection d’une activité et la progression des quêtes dépendent de Discord.
+- **Quêtes Discord** · Ouvre **Découvrir → Quêtes** dans Discord pour Windows, puis **Quêtes Discord** dans Orbs. L’onglet affiche uniquement les noms des jeux reconnus dans les quêtes visibles, sans doublons. Clique sur **Rechercher et tout lancer** pour simuler les jeux trouvés avec un exécutable Windows. Les jeux introuvables ou déjà lancés sont ignorés. Pour voir d’autres cartes, fais défiler la page dans Discord puis clique sur **Actualiser** dans Orbs. Certaines cartes peuvent manquer si leur texte est masqué ou si Windows ne peut pas le lire.
 
 ### Données et fonctionnement
 
 Orbs récupère les icônes du catalogue auprès de Discord et les conserve dans `%LOCALAPPDATA%\Orbs\icons`. Pour les presets et les sessions manuelles, Orbs recherche une correspondance dans le catalogue à partir du nom du jeu et de l’exécutable.
 
-Cette édition reprend l’interface HTML, CSS et JavaScript de la [version Python 2.1.0](https://github.com/stayanowas/simulator-game-for-orbs/tree/d9e6e090037b2598ff51420476bae61919cf4940). Rust gère la fenêtre, les échanges avec Discord, le catalogue, les sessions et les fichiers de données. Le lecteur de quêtes utilise Windows PowerShell et les API d’accessibilité de Windows à la demande.
+Cette édition reprend l’interface HTML, CSS et JavaScript de la [version Python 2.1.0](https://github.com/stayanowas/simulator-game-for-orbs/tree/d9e6e090037b2598ff51420476bae61919cf4940). Rust gère la fenêtre, les échanges avec Discord, le catalogue, les sessions et les fichiers de données. À ta demande, Orbs lit les libellés de la page Quêtes via les fonctions d’accessibilité de Windows. La fenêtre Discord peut rester derrière Orbs. Si tu la réduis dans la barre des tâches, rouvre-la avant d’actualiser.
 
 Les réglages, favoris, presets, activités récentes et le cache restent dans `%LOCALAPPDATA%\Orbs`. Les fichiers JSON de la version Windows 2.1 sont compatibles. Le catalogue et les illustrations viennent de Discord et de Steam. Orbs utilise les informations de jeu des journaux locaux pour le diagnostic. Il ne demande aucun mot de passe ni jeton Discord.
 
@@ -55,7 +55,9 @@ In game details or the manual process form, choose **Stop in** (1 to 1,440 minut
 
 Enable **Show the small process window** to identify each game by name and icon in the Windows taskbar. Use **—** to minimise a running session and **Stop** or **×** to end it. Orbs caches Discord game icons locally and uses its own logo when an icon is unavailable.
 
-Settings, favourites, presets, history and the catalogue cache use the existing Windows 2.1 JSON formats in `%LOCALAPPDATA%\Orbs`. Diagnostics extract recent game detections from local Discord logs. The optional Quest Home reader uses Windows PowerShell and Windows accessibility labels on the visible Quests page. Orbs does not require Discord credentials.
+Open **Discover → Quests** in Discord for Windows, then **Discord Quests** in Orbs. The list shows each recognised game once. Click **Find and launch all** to simulate matching games with a Windows executable. Missing and running games are skipped. Scroll in Discord and click **Refresh** in Orbs to read other visible cards. Orbs reads the text available through Windows accessibility. Discord can stay behind Orbs. If you minimize it, restore its window before refreshing.
+
+Settings, favourites, presets, history and the catalogue cache use the existing Windows 2.1 JSON formats in `%LOCALAPPDATA%\Orbs`. Diagnostics extract recent game detections from local Discord logs. Orbs does not require Discord credentials.
 
 To build from source, install stable Rust x64 MSVC, Visual Studio C++ Build Tools and the Windows SDK. Run `cargo build --release --locked` from the project root and open `target\release\Orbs.exe`. Run `cargo test --release --locked` and `node --test tests/frontend.test.cjs` for the Rust and interface tests.
 

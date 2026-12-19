@@ -4,7 +4,7 @@
 use crate::store::write_json;
 use regex::Regex;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,15 @@ fn normalize(value: &str) -> String {
         .filter(|&ch| canonical_combining_class(ch) == 0)
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+/// Les cartes de quêtes omettent parfois les marques déposées ou emploient
+/// une autre apostrophe. On garde les chiffres et les sous-titres du jeu.
+pub(crate) fn title_key(value: &str) -> String {
+    normalize(&value.replace(['™', '®'], "").replace('’', "'"))
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
@@ -471,6 +480,43 @@ impl Catalog {
             .map(|entry| entry.game.clone())
     }
 
+    /// Vérifie tous les titres en un parcours de la bibliothèque locale.
+    /// Un nom officiel prime sur les alias. Un alias partagé reste ambigu.
+    /// La liste ne contient ni identifiant de jeu ni chemin d’exécutable.
+    pub(crate) fn exact_titles(&self, keys: &HashSet<String>) -> HashMap<String, String> {
+        let mut matches = HashMap::new();
+        let mut aliases = HashMap::new();
+        if keys.is_empty() {
+            return matches;
+        }
+        let library = self.library.lock().unwrap();
+        for entry in &library.entries {
+            let name = text(&entry.game["name"]);
+            if name.is_empty() {
+                continue;
+            }
+            let key = title_key(name);
+            if keys.contains(&key) {
+                matches.insert(key, name.to_owned());
+            }
+            for alias in list(&entry.game["aliases"]) {
+                let key = title_key(text(alias));
+                if keys.contains(&key) {
+                    let hit = aliases.entry(key).or_insert(Some(name));
+                    if *hit != Some(name) {
+                        *hit = None;
+                    }
+                }
+            }
+        }
+        for (key, name) in aliases {
+            if let Some(name) = name {
+                matches.entry(key).or_insert_with(|| name.to_owned());
+            }
+        }
+        matches
+    }
+
     /// Choisit l’icône de la simulation en donnant priorité à la fiche du catalogue,
     /// puis à l’adresse fournie par la configuration enregistrée.
     pub fn session_icon_url(&self, payload: &Value, game: Option<&Value>) -> Option<String> {
@@ -659,6 +705,15 @@ impl Catalog {
 }
 
 #[cfg(test)]
+pub(crate) fn test_catalog(games: Vec<Value>) -> Catalog {
+    Catalog {
+        data_dir: PathBuf::new(),
+        library: Arc::new(Mutex::new(Library::build(games, "cache"))),
+        resolved: Default::default(),
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -694,11 +749,7 @@ mod tests {
                 "name":"Other","executables":["game.exe"]}),
         ];
         let expected = icon_url(&games[0], 128);
-        let catalog = Catalog {
-            data_dir: PathBuf::new(),
-            library: Arc::new(Mutex::new(Library::build(games, "cache"))),
-            resolved: Default::default(),
-        };
+        let catalog = test_catalog(games);
         let mut payload = json!({"name":"Manual","exe":"game.exe"});
         assert_eq!(catalog.session_icon_url(&payload, None), None);
         payload["name"] = json!("ete");
@@ -759,11 +810,7 @@ mod tests {
             json!({"id":"2","name":"Été indien"}),
             json!({"id":"3","name":"ÉTÉ"}),
         ];
-        let catalog = Catalog {
-            data_dir: PathBuf::new(),
-            library: Arc::new(Mutex::new(Library::build(games, "cache"))),
-            resolved: Default::default(),
-        };
+        let catalog = test_catalog(games);
         let result = catalog.search(&[json!("ete"), json!("all"), json!(1), json!(1)], &[], &[]);
         assert_eq!(result["total"], 3);
         assert_eq!(result["hasMore"], true);

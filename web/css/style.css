@@ -996,12 +996,6 @@ h3 { font-size: 14px; margin: 0; }
 .detect-time { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
 .detect-game { font-weight: 600; }
 .detect-empty { color: var(--muted-2); font-size: 12px; padding: 8px 2px; }
-.quests-status { color: var(--muted); font-size: 13px; }
-.quests-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.quests-note { margin: 12px 2px; font-size: 11px; }
-.quest-state { flex: 0 0 auto; min-width: 82px; padding: 4px 7px; border-radius: 7px; font-size: 10px; text-align: center; }
-.quest-state.done { color: var(--ok); background: rgba(61,220,151,.1); }
-.quest-state.pending { color: var(--warn); background: rgba(240,180,41,.1); }
 
 pre.report {
   margin: 0;
@@ -1018,6 +1012,22 @@ pre.report {
   user-select: text;
   white-space: pre-wrap;
 }
+
+/* Les noms des jeux sont du texte que l’on peut sélectionner et copier. */
+#questsRefresh:disabled { opacity: .6; cursor: wait; }
+.quests-status { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.quest-games { margin: 12px 0 0; padding: 0; user-select: text; }
+.quest-games:empty { display: none; }
+.quest-games li {
+  border-top: 1px solid var(--line);
+  padding: 12px 4px;
+  list-style-position: inside;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.quest-games li:last-child { padding-bottom: 0; }
+.quest-games li::marker { color: var(--accent); }
 
 /* ─────────────────────────── Réglages ─────────────────────────── */
 .settings-panel { padding: 8px 18px; }

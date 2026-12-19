@@ -106,9 +106,65 @@ function harness({ buttons = [], api = {} } = {}) {
     setTimeout() { return 1; }, clearTimeout() {},
     t(key, vars) { return vars && "count" in vars ? key + ":" + vars.count : key; }, applyI18n() {},
   });
-  vm.runInContext(source + "\n;globalThis.app = { state, boot, renderNowPlaying, fetchPage, bindProcessForm, renderPresets, renderRecents, openCustomWith, quickLaunch, stopAllProcesses, saveSettings, tickTimer, openTimer, openGame };", context);
+  vm.runInContext(source + "\n;globalThis.app = { state, boot, renderNowPlaying, fetchPage, bindProcessForm, renderPresets, renderRecents, openCustomWith, quickLaunch, stopAllProcesses, saveSettings, tickTimer, openTimer, openGame, loadDiscordQuests, launchQuestGames };", context);
   return { ...context.app, nodes, getNode };
 }
+
+// La vue Quêtes reçoit uniquement du texte. Une actualisation ne doit jamais
+// appeler les commandes qui changent l’activité ou démarrent un processus.
+test("Discord Quests displays unique game names as text and never launches anything", async () => {
+  const calls = [];
+  const app = harness({ api: new Proxy({}, {
+    get(_target, method) {
+      return () => {
+        calls.push(method);
+        return { ok: true, games: ["Roblox", " Roblox ", "ARK: Survival Ascended", null, " ", "Test <a> & Cie"] };
+      };
+    },
+  }) });
+  app.state.view = "quests";
+  await app.loadDiscordQuests();
+  assert.deepEqual(calls, ["discord_quest_snapshot"]);
+  const list = app.getNode("#questsList");
+  assert.equal(list.innerHTML,
+    '<li dir="auto">Roblox</li><li dir="auto">ARK: Survival Ascended</li><li dir="auto">Test &lt;a&gt; &amp; Cie</li>');
+  assert.equal(list.listeners.size, 0);
+  assert.equal(list.onclick, undefined);
+  assert.equal(app.getNode("#questsStatus").textContent, "quests.games");
+  assert.equal(app.getNode("#questsRefresh").disabled, false);
+  assert.equal(app.state.runningGames.length, 0);
+});
+
+test("refreshing Discord Quests serialises reads and clears previous names even on error", async () => {
+  const reads = [];
+  const app = harness({ api: {
+    discord_quest_snapshot() { return new Promise(resolve => reads.push(resolve)); },
+  } });
+  const refresh = app.getNode("#questsRefresh");
+  const status = app.getNode("#questsStatus");
+  const list = app.getNode("#questsList");
+  for (const [result, message] of [
+    [{ ok: true, games: [] }, "quests.empty"],
+    [{ ok: false, code: "discord_window_not_found" }, "quests.discordMissing"],
+    [{ ok: false, code: "quest_window_minimized" }, "quests.minimized"],
+    [{ ok: false, code: "quest_home_not_visible" }, "quests.prompt"],
+    [{ ok: false, code: "uia_timeout" }, "quests.failed"],
+    [{ ok: true, quests: [{ title: "Not a game" }] }, "quests.failed"],
+  ]) {
+    list.innerHTML = "Old game";
+    const pending = app.loadDiscordQuests();
+    assert.equal(status.textContent, "quests.reading");
+    assert.equal(refresh.disabled, true);
+    assert.equal(list.innerHTML, "");
+    await app.loadDiscordQuests();
+    assert.equal(reads.length, 1);
+    reads.shift()(result);
+    await pending;
+    assert.equal(status.textContent, message);
+    assert.equal(list.innerHTML, "");
+    assert.equal(refresh.disabled, false);
+  }
+});
 
 // Le test décide quand chaque recherche se termine. Il peut donc reproduire
 // l’arrivée tardive d’un résultat après une nouvelle saisie, sans attendre.
@@ -513,4 +569,27 @@ test("failed settings saves restore settings and controls and show an error", as
   assert.equal(app.getNode("#toasts").children.length, 1);
   assert.equal(app.getNode("#toasts").children[0].className, "toast err");
   assert.match(app.getNode("#toasts").children[0].innerHTML, /toast\.saveFailed/);
+});
+
+test("quest batch skips missing, RPC-only and active titles and continues after errors", async () => {
+  const calls = [];
+  const runningGames = [{gameId:"Active",instanceId:"1",name:"Active"}];
+  const app = harness({api:{
+    discord_quest_snapshot:()=>({ok:true,games:["Missing","RPC","Active","Broken","Good"]}),
+    search_games:name=>({items:[{name:name+" II",exe:"wrong.exe",id:"wrong"},
+      {name,id:name,exe:name==="RPC" || name==="Missing" ? null : "game.exe"}]}),
+    launch(payload){
+      calls.push([payload.gameId,payload.method]);
+      if(payload.name==="Broken") return {ok:false};
+      runningGames.push({...payload,instanceId:"2"});
+      return {ok:true,runningGames};
+    },
+    status:()=>({runningGames})
+  }});
+  app.state.runningGames=runningGames;
+  await app.loadDiscordQuests();
+  await Promise.all([app.launchQuestGames(),app.launchQuestGames()]);
+  assert.deepEqual(calls,[["Broken","process"],["Good","process"]]);
+  assert.match(app.getNode("#questsList").innerHTML,/quests.missing.*quests.missing.*quests.active.*quests.error.*quests.started/);
+  assert.equal(app.getNode("#questsLaunch").disabled,false);
 });
