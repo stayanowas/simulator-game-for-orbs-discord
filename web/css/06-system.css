@@ -1,0 +1,154 @@
+/* Diagnostic */
+.stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.stat-label { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--muted-2); text-transform: uppercase; }
+.stat-value { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 14px; font-weight: 650; }
+.stat-sub { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.status-dot.ok { background: var(--ok); box-shadow: 0 0 10px rgba(61,220,151,.6); }
+.status-dot.warn { background: var(--warn); box-shadow: 0 0 10px rgba(240,180,41,.5); }
+.status-dot.err { background: var(--err); box-shadow: 0 0 10px rgba(244,104,106,.5); }
+
+.panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+.detect-list { display: flex; flex-direction: column; gap: 6px; }
+.detect-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; background: rgba(255,255,255,.03); font-size: 12px; }
+.detect-time { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.detect-game { font-weight: 600; }
+.detect-empty { color: var(--muted-2); font-size: 12px; padding: 8px 2px; }
+
+pre.report {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 14px;
+  border-radius: 11px;
+  background: #08080d;
+  border: 1px solid var(--line);
+  color: #b8bdcc;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.65;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+/* Les noms des jeux sont du texte que l’on peut sélectionner et copier. */
+#questsRefresh:disabled { opacity: .6; cursor: wait; }
+.quests-status { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.quest-games { margin: 12px 0 0; padding: 0; user-select: text; }
+.quest-games:empty { display: none; }
+.quest-games li {
+  border-top: 1px solid var(--line);
+  padding: 12px 4px;
+  list-style-position: inside;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.quest-games li:last-child { padding-bottom: 0; }
+.quest-games li::marker { color: var(--accent); }
+
+/* Réglages */
+.settings-panel { padding: 8px 18px; }
+.panel-title { padding: 12px 0 4px; font-size: 12px; letter-spacing: .03em; color: var(--text-2); }
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.setting-row:first-of-type { border-top: 0; }
+.setting-number { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.setting-number input {
+  width: 96px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-2);
+  color: var(--text);
+  font: 12.5px var(--font);
+  outline: none;
+}
+.setting-number input:focus { border-color: rgba(var(--accent-rgb), .55); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12); }
+.setting-name { font-size: 12.5px; font-weight: 600; }
+.setting-desc { font-size: 11px; color: var(--muted); margin-top: 2px; max-width: 520px; }
+
+.segmented { display: inline-flex; padding: 3px; gap: 3px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg-2); }
+.segmented button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.segmented button.active { background: rgba(var(--accent-rgb), .22); color: #fff; box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .35); }
+
+.swatches { display: flex; gap: 8px; }
+.swatch {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  background: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 4px 10px rgba(0,0,0,.4);
+  transition: transform .15s, outline-color .15s;
+}
+.swatch:hover { transform: scale(1.1); }
+.swatch.active { border-color: rgba(255,255,255,.85); outline: 3px solid rgba(255,255,255,.12); }
+
+.switch { position: relative; display: inline-flex; flex: none; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch span {
+  width: 40px; height: 23px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: background .2s, border-color .2s;
+  position: relative;
+}
+.switch span::after {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 17px; height: 17px;
+  border-radius: 50%;
+  background: #cfd2dd;
+  box-shadow: 0 2px 6px rgba(0,0,0,.45);
+  transition: transform .2s var(--ease), background .2s;
+}
+.switch input:checked + span { background: rgba(var(--accent-rgb), .75); border-color: rgba(var(--accent-rgb), .8); }
+.switch input:checked + span::after { transform: translateX(17px); background: #fff; }
+
+/* À propos */
+.about { max-width: 760px; margin: 10px auto 0; text-align: center; padding: 20px 0 40px; }
+.about h1 { font-size: 32px; margin: 0 0 8px; letter-spacing: -.03em; display: inline-flex; align-items: center; gap: 10px; }
+.about-tagline { color: var(--text-2); margin: 0 0 16px; font-size: 13.5px; }
+.about-badges { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; }
+.about-text { color: var(--muted); font-size: 12.5px; line-height: 1.7; max-width: 560px; margin: 0 auto 26px; }
+.about-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; text-align: left; }
+.about-grid .panel { margin: 0; }
+.about-grid h3 { margin-bottom: 10px; }
+.kv { display: flex; align-items: center; gap: 6px; padding: 7px 0; font-size: 12px; color: var(--text-2); border-top: 1px solid var(--line); }
+.kv:first-of-type { border-top: 0; }
+.kv > span:first-child { flex: 1; }
+.linkrow { border-left: 0; border-right: 0; border-bottom: 0; background: transparent; width: 100%; cursor: pointer; font-family: var(--font); text-align: left; }
+.linkrow:hover { color: var(--text); }
+.linkrow .ico { width: 14px; height: 14px; color: var(--muted); }

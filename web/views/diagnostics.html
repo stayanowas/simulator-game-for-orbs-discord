@@ -1,0 +1,30 @@
+<section class="view" aria-labelledby="title-diagnostics" data-view="diagnostics">
+  <div class="view-head">
+    <div>
+      <h1 id="title-diagnostics" data-i18n="diag.title">Diagnostic</h1>
+      <p data-i18n="diag.sub">Ce que Discord voit réellement, lu dans ses journaux — rien n'est modifié.</p>
+    </div>
+    <div class="view-head-actions">
+      <button type="button" class="btn btn--subtle" id="diagRefresh"><svg aria-hidden="true" class="ico"><use href="#i-refresh"/></svg><span data-i18n="common.refresh">Actualiser</span></button>
+      <button type="button" class="btn btn--ghost" id="diagCopy"><svg aria-hidden="true" class="ico"><use href="#i-copy"/></svg><span data-i18n="diag.copy">Copier</span></button>
+    </div>
+  </div>
+
+  <div class="stat-grid" id="statGrid"></div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3 data-i18n="diag.detections">Détections récentes</h3>
+      <span class="muted" id="diagEvents"></span>
+    </div>
+    <div class="detect-list" id="detectList"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3 data-i18n="diag.report">Rapport complet</h3>
+      <span class="muted" data-i18n="diag.reportHint">Sélectionnable et copiable</span>
+    </div>
+    <pre class="report" id="diagReport"></pre>
+  </div>
+</section>

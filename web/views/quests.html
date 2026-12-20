@@ -1,0 +1,15 @@
+<section class="view" aria-labelledby="title-quests" data-view="quests">
+  <div class="view-head">
+    <div>
+      <h1 id="title-quests" data-i18n="quests.title">Quêtes Discord</h1>
+      <p data-i18n="quests.sub">Orbs affiche uniquement les noms des jeux repérés dans les quêtes visibles sur Discord.</p>
+    </div>
+    <div class="view-head-actions">
+      <button type="button" class="btn btn--subtle" id="questsRefresh" aria-controls="questsList"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span data-i18n="common.refresh">Actualiser</span></button>
+    </div>
+  </div>
+  <div class="panel">
+    <p id="questsStatus" class="quests-status" role="status" data-i18n="quests.prompt">Dans Discord, ouvre Découvrir → Quêtes, puis clique sur Actualiser ici.</p>
+    <ul class="quest-games" id="questsList" aria-labelledby="questsStatus"></ul>
+  </div>
+</section>

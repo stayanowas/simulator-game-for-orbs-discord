@@ -1,0 +1,191 @@
+/* Modale */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+  background: rgba(4, 4, 8, .68);
+  backdrop-filter: blur(10px);
+  animation: fadeIn .2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.modal {
+  position: relative;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+  border-radius: 20px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  box-shadow: 0 40px 90px rgba(0, 0, 0, .65);
+  animation: modalIn .28s var(--ease);
+}
+@keyframes modalIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+
+.modal-close {
+  position: absolute;
+  top: 12px; right: 12px;
+  z-index: 5;
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(10, 10, 14, .55);
+  backdrop-filter: blur(8px);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.modal-close:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+
+.detail-hero {
+  position: relative;
+  height: 190px;
+  background-size: cover;
+  background-position: center;
+  background-color: #14141f;
+}
+.detail-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8,8,12,.15), rgba(16,16,23,.75) 60%, var(--panel));
+}
+.detail-hero.no-art {
+  background:
+    radial-gradient(120% 130% at 20% 0%, rgba(var(--accent-rgb), .45), transparent 60%),
+    linear-gradient(140deg, #1a1a28, #0e0e15);
+}
+.detail-id {
+  position: absolute;
+  left: 22px; bottom: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  right: 60px;
+}
+.detail-icon {
+  width: 64px; height: 64px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--panel-3);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255,255,255,.1);
+  display: grid; place-items: center;
+  flex: none;
+}
+.detail-icon img { width: 100%; height: 100%; object-fit: cover; }
+.detail-titles { min-width: 0; }
+.detail-name { font-size: 20px; font-weight: 750; letter-spacing: -.02em; text-shadow: 0 2px 12px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.chip {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .12);
+  color: var(--text-2);
+  font-family: var(--mono);
+}
+.chip.accent { background: rgba(var(--accent-rgb), .2); border-color: rgba(var(--accent-rgb), .35); color: #d6dbff; font-family: var(--font); }
+
+.detail-body { padding: 18px 22px 22px; }
+.detail-body .form-row { gap: 12px; }
+.detail-actions { display: flex; gap: 9px; margin-top: 4px; flex-wrap: wrap; }
+.detail-actions .btn--primary { flex: 1; min-width: 190px; }
+.detail-hint { margin-top: 12px; font-size: 10.5px; color: var(--muted-2); line-height: 1.5; }
+
+/* Toasts */
+.toasts {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 250px;
+  max-width: 360px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(18, 18, 27, .95);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .5);
+  animation: toastIn .28s var(--ease);
+  pointer-events: auto;
+}
+.toast.out { animation: toastOut .25s ease forwards; }
+.toast-icon {
+  width: 26px; height: 26px;
+  border-radius: 8px;
+  display: grid; place-items: center;
+  flex: none;
+  background: rgba(var(--accent-rgb), .18);
+  color: #cdd4ff;
+}
+.toast-icon .ico { width: 14px; height: 14px; }
+.toast.ok .toast-icon { background: rgba(61, 220, 151, .14); color: var(--ok); }
+.toast.err .toast-icon { background: rgba(244, 104, 106, .14); color: var(--err); }
+.toast-title { font-size: 12px; font-weight: 650; }
+.toast-msg { font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.45; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateY(6px) scale(.98); } }
+
+/* Boot */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(900px 600px at 50% 20%, rgba(var(--accent-rgb), .12), transparent 60%), #07070b;
+  transition: opacity .45s ease;
+}
+.boot.done { opacity: 0; pointer-events: none; }
+.boot-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+  background-size: 52px 52px;
+  mask-image: radial-gradient(600px 400px at 50% 45%, #000, transparent 78%);
+  opacity: .5;
+}
+.boot-inner { position: relative; text-align: center; }
+.boot-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; margin: 0 0 4px; }
+.boot-sub { color: var(--muted); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; margin: 0 0 30px; }
+.boot-bar { width: 230px; height: 3px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin: 0 auto 12px; }
+.boot-fill {
+  height: 100%;
+  width: 6%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 12px rgba(var(--accent-rgb), .8);
+  transition: width .35s var(--ease);
+}
+.boot-status { color: var(--muted-2); font-size: 11px; margin: 0; }
+
+/* Squelettes */
+.skeleton {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: linear-gradient(100deg, #101017 30%, #16161f 50%, #101017 70%);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s infinite linear;
+  aspect-ratio: 4 / 5;
+}
+@keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+.pv-fallback { display: grid; place-items: center; color: rgba(255,255,255,.35); font-size: 22px; font-weight: 800; }
+.pv-fallback .ico { width: 24px; height: 24px; color: rgba(255,255,255,.3); }

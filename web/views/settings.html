@@ -1,0 +1,118 @@
+<section class="view" aria-labelledby="title-settings" data-view="settings">
+  <div class="view-head">
+    <div>
+      <h1 id="title-settings" data-i18n="settings.title">Réglages</h1>
+      <p data-i18n="settings.sub">Personnalise l'apparence et le comportement d'Orbs.</p>
+    </div>
+  </div>
+
+  <div class="panel settings-panel">
+    <h3 class="panel-title" data-i18n="settings.appearance">Apparence</h3>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.lang">Langue</div>
+        <div class="setting-desc" data-i18n="settings.langDesc">Interface en français ou en anglais.</div>
+      </div>
+      <div class="segmented" id="langSeg">
+        <button type="button" data-lang="fr">Français</button>
+        <button type="button" data-lang="en">English</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.accent">Couleur d'accent</div>
+        <div class="setting-desc" data-i18n="settings.accentDesc">Utilisée pour les boutons, halos et surbrillances.</div>
+      </div>
+      <div class="swatches" id="swatches">
+        <button type="button" class="swatch accent-blurple" data-accent="blurple" title="Blurple"></button>
+        <button type="button" class="swatch accent-violet" data-accent="violet" title="Violet"></button>
+        <button type="button" class="swatch accent-emerald" data-accent="emerald" title="Émeraude"></button>
+        <button type="button" class="swatch accent-rose" data-accent="rose" title="Rose"></button>
+        <button type="button" class="swatch accent-amber" data-accent="amber" title="Ambre"></button>
+      </div>
+    </div>
+
+    <div class="setting-row wallpaper-setting">
+      <div class="setting-text">
+        <div class="setting-name" id="wallpaperName" data-i18n="wallpaper.title">Fond d’écran</div>
+        <div class="setting-desc" id="wallpaperHint" data-i18n="wallpaper.hint">PNG facultatif, conservé sur ce PC uniquement.</div>
+      </div>
+      <div class="wallpaper-controls">
+        <div id="wallpaperPreview" class="hidden" aria-hidden="true"></div>
+        <input hidden type="file" id="wallpaperFile" accept=".png,image/png" aria-labelledby="wallpaperName">
+        <button type="button" class="btn btn--subtle" id="wallpaperPick" aria-describedby="wallpaperHint">
+          <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+          <span id="wallpaperCaption" data-i18n="wallpaper.choose">Choisir un PNG</span>
+        </button>
+        <button type="button" class="btn btn--subtle hidden" id="wallpaperReset" data-i18n="wallpaper.reset">Retirer</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.motion">Animations réduites</div>
+        <div class="setting-desc" data-i18n="settings.motionDesc">Désactive les halos et transitions animées.</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="optMotion"><span></span></label>
+    </div>
+  </div>
+
+  <div class="panel settings-panel">
+    <h3 class="panel-title" data-i18n="settings.behaviour">Comportement</h3>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" id="playtimeSettingName" data-i18n="settings.playtime">Temps affiché</div>
+        <div class="setting-desc" data-i18n="settings.playtimeDesc">Heures déjà écoulées au lancement d'une présence Discord. 0 = démarrer à maintenant.</div>
+      </div>
+      <label class="setting-number" aria-labelledby="playtimeSettingName">
+        <input type="number" id="optPlaytimeHours" min="0" max="87600" step="1" inputmode="numeric" value="0">
+        <span data-i18n="settings.hours">h</span>
+      </label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.startup">Lancer avec Windows</div>
+        <div class="setting-desc" data-i18n="settings.startupDesc">Orbs démarre automatiquement à l'ouverture de session.</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="optStartup"><span></span></label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.autoRefresh">Actualiser le catalogue</div>
+        <div class="setting-desc" data-i18n="settings.autoRefreshDesc">Synchronise les jeux Discord une fois par semaine.</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="optAutoRefresh"><span></span></label>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.fakeWindow">Fenêtre du faux processus</div>
+        <div class="setting-desc" data-i18n="settings.fakeWindowDesc">Affiche la petite fenêtre du mode processus (diagnostic).</div>
+      </div>
+      <label class="switch"><input type="checkbox" id="optFakeWindow"><span></span></label>
+    </div>
+  </div>
+
+  <div class="panel settings-panel">
+    <h3 class="panel-title" data-i18n="settings.data">Données</h3>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.folder">Dossier de données</div>
+        <div class="setting-desc" id="dataPath">—</div>
+      </div>
+      <button type="button" class="btn btn--subtle" id="openFolder"><svg aria-hidden="true" class="ico"><use href="#i-folder"/></svg><span data-i18n="settings.open">Ouvrir</span></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-text">
+        <div class="setting-name" data-i18n="settings.history">Effacer l'historique</div>
+        <div class="setting-desc" data-i18n="settings.historyDesc">Supprime la liste des jeux récemment lancés.</div>
+      </div>
+      <button type="button" class="btn btn--danger" id="clearHistory"><svg aria-hidden="true" class="ico"><use href="#i-trash"/></svg><span data-i18n="settings.clear">Effacer</span></button>
+    </div>
+  </div>
+</section>

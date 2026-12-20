@@ -1,0 +1,100 @@
+<section class="view" aria-labelledby="title-custom" data-view="custom">
+  <div class="view-head">
+    <div>
+      <h1 id="title-custom" data-i18n="custom.title">Activités personnalisées</h1>
+      <p data-i18n="custom.sub">Choisis n'importe quelle application Discord (ID) et écris ce que tes amis verront.</p>
+    </div>
+  </div>
+
+  <form class="panel form" id="processForm" autocomplete="off">
+    <div class="panel-head"><h2 data-i18n="process.title">Faux processus manuel</h2><span class="chip" data-i18n="process.badge">Plusieurs en parallèle</span></div>
+    <p class="muted" data-i18n="process.hint">Choisis le nom du processus à créer. Aucun fichier de jeu ni ID Discord nécessaire.</p>
+    <div class="form-row">
+      <label class="field">
+        <span class="field-label" data-i18n="process.name">Nom du jeu</span>
+        <input id="pName" required maxlength="100" placeholder="Mon jeu">
+      </label>
+      <label class="field">
+        <span class="field-label" data-i18n="process.exe">Nom de l’exécutable (.exe)</span>
+        <input id="pExe" required maxlength="240" placeholder="jeu.exe ou win64/jeu.exe" spellcheck="false">
+        <span class="field-hint" data-i18n="process.exeHint">Nom ou chemin relatif se terminant par .exe, sans chemin complet C:.</span>
+      </label>
+    </div>
+    <div class="process-options">
+
+      <div id="pSchedule"></div>
+      <label class="process-check"><input id="pVisible" type="checkbox"><span data-i18n="process.visible">Afficher la petite fenêtre du processus</span></label>
+    </div>
+    <p class="field-hint" data-i18n="process.note">Les processus tournent en parallèle. Leur détection par Discord dépend de son catalogue et de ses réglages.</p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary"><svg aria-hidden="true" class="ico"><use href="#i-play"/></svg><span data-i18n="process.launch">Lancer le processus</span></button>
+      <button type="button" class="btn btn--ghost" id="saveProcessPreset"><svg aria-hidden="true" class="ico"><use href="#i-star"/></svg><span data-i18n="custom.save">Enregistrer le preset</span></button>
+    </div>
+  </form>
+
+  <div class="custom-layout">
+    <form class="panel form" id="customForm" autocomplete="off">
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label" data-i18n="custom.appId">ID d'application Discord</span>
+          <input id="cAppId" inputmode="numeric" placeholder="356875221078245376" required>
+          <span class="field-hint" data-i18n="custom.appIdHint">L'ID détermine le nom et l'icône affichés par Discord.</span>
+        </label>
+        <label class="field">
+          <span class="field-label" data-i18n="custom.label">Nom du preset</span>
+          <input id="cName" placeholder="Overwatch — ranked">
+        </label>
+      </div>
+      <label class="field">
+        <span class="field-label" data-i18n="custom.details">Détails</span>
+        <input id="cDetails" maxlength="128" placeholder="En pleine partie">
+      </label>
+      <label class="field">
+        <span class="field-label" data-i18n="custom.state">État</span>
+        <input id="cState" maxlength="128" placeholder="Mode compétitif · Diamant">
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label" data-i18n="custom.largeImage">Clé d'image (asset)</span>
+          <input id="cImage" placeholder="cover">
+          <span class="field-hint" data-i18n="custom.largeHint">Optionnel — doit exister dans ton application Discord.</span>
+        </label>
+        <label class="field">
+          <span class="field-label" data-i18n="custom.largeText">Texte de l'image</span>
+          <input id="cImageText" placeholder="Saison 12">
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary">
+          <svg aria-hidden="true" class="ico"><use href="#i-play"/></svg><span data-i18n="custom.launch">Lancer la présence</span>
+        </button>
+        <button type="button" class="btn btn--ghost" id="savePreset">
+          <svg aria-hidden="true" class="ico"><use href="#i-star"/></svg><span data-i18n="custom.save">Enregistrer le preset</span>
+        </button>
+      </div>
+    </form>
+
+    <aside class="panel preview-panel">
+      <div class="preview-label" data-i18n="custom.preview">APERÇU DU PROFIL</div>
+      <div class="dc-card">
+        <div class="dc-art" id="pvArt"><div class="pv-fallback">?</div></div>
+        <div class="dc-body">
+          <div class="dc-playing" data-i18n="custom.playing">JOUE À</div>
+          <div class="dc-name" id="pvName">Application</div>
+          <div class="dc-line" id="pvDetails">Détails</div>
+          <div class="dc-line" id="pvState"></div>
+          <div class="dc-time"><span class="pulse-dot sm"></span><span id="pvTime">00:00</span> <span data-i18n="custom.elapsed">écoulé</span></div>
+        </div>
+      </div>
+      <div class="preview-note">
+        <svg aria-hidden="true" class="ico"><use href="#i-shield"/></svg>
+        <span data-i18n="custom.note">Le visuel vient de l'application Discord associée à l'ID.</span>
+      </div>
+    </aside>
+  </div>
+
+  <div class="section-head">
+    <h2 data-i18n="custom.presets">Mes presets</h2>
+  </div>
+  <div class="preset-grid" id="presetGrid"></div>
+</section>

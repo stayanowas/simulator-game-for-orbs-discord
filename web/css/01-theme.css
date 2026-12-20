@@ -1,0 +1,81 @@
+/* Base */
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Les couleurs, polices et dimensions partagées sont définies ici.
+   Une règle qui utilise var(--text) reprend par exemple la couleur du texte. */
+:root {
+  --bg: #08080c;
+  --bg-2: #0b0b11;
+  --sidebar: #0a0a10;
+  --panel: #101017;
+  --panel-2: #14141d;
+  --panel-3: #191924;
+  --line: rgba(255, 255, 255, .07);
+  --line-strong: rgba(255, 255, 255, .12);
+  --text: #f3f4f8;
+  --text-2: #b9bcc9;
+  --muted: #7d8091;
+  --muted-2: #5d606f;
+  --ok: #3ddc97;
+  --warn: #f0b429;
+  --err: #f4686a;
+  --radius: 16px;
+  --radius-sm: 11px;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  --font: "Segoe UI Variable Display", "Segoe UI", Inter, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+}
+
+/* Le thème indique la couleur sur le corps de la page. Chaque pastille
+   des réglages garde sa propre couleur pour prévisualiser les autres thèmes. */
+body.accent-blurple, .swatch.accent-blurple { --accent: #5865F2; --accent-2: #8b5cf6; --accent-rgb: 88, 101, 242; }
+body.accent-violet, .swatch.accent-violet  { --accent: #8b5cf6; --accent-2: #d946ef; --accent-rgb: 139, 92, 246; }
+body.accent-emerald, .swatch.accent-emerald { --accent: #10b981; --accent-2: #2dd4bf; --accent-rgb: 16, 185, 129; }
+body.accent-rose, .swatch.accent-rose    { --accent: #f43f5e; --accent-2: #fb7185; --accent-rgb: 244, 63, 94; }
+body.accent-amber, .swatch.accent-amber   { --accent: #f59e0b; --accent-2: #fbbf24; --accent-rgb: 245, 158, 11; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 8% -10%, rgba(var(--accent-rgb), .16), transparent 60%),
+    radial-gradient(800px 520px at 100% 110%, rgba(139, 92, 246, .10), transparent 60%);
+  z-index: 0;
+}
+
+.hidden { display: none !important; }
+
+::selection { background: rgba(var(--accent-rgb), .35); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, .08);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .18); background-clip: content-box; }
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+.ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+       stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico--fill { fill: currentColor; stroke: none; }

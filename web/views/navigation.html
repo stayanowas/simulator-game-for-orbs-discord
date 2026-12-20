@@ -1,0 +1,68 @@
+<aside class="sidebar">
+  <div class="brand">
+    <img class="logo-mark logo-mark--brand" src="assets/orbs-logo.png" alt="" aria-hidden="true">
+    <div class="brand-text">
+      <div class="brand-name">Orbs <span class="tag" id="versionTag">v{{version}}</span></div>
+      <div class="brand-sub" data-i18n="brand.sub">Discord Activity Studio</div>
+    </div>
+  </div>
+
+  <button type="button" class="search-trigger" id="searchTrigger" aria-keyshortcuts="Control+k">
+    <svg aria-hidden="true" class="ico"><use href="#i-search"/></svg>
+    <span data-i18n="search.trigger">Rechercher un jeu…</span>
+    <kbd>Ctrl K</kbd>
+  </button>
+
+  <nav class="nav" id="mainNav" aria-label="Orbs">
+    <button type="button" class="nav-item active" data-nav="home">
+      <svg aria-hidden="true" class="ico"><use href="#i-home"/></svg><span data-i18n="nav.home">Accueil</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="library">
+      <svg aria-hidden="true" class="ico"><use href="#i-grid"/></svg><span data-i18n="nav.library">Bibliothèque</span>
+      <span class="badge" id="badgeLibrary">0</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="favorites" data-tab="favorites">
+      <svg aria-hidden="true" class="ico"><use href="#i-star"/></svg><span data-i18n="nav.favorites">Favoris</span>
+      <span class="badge" id="badgeFavorites">0</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="library" data-tab="recents">
+      <svg aria-hidden="true" class="ico"><use href="#i-clock"/></svg><span data-i18n="nav.recents">Récents</span>
+      <span class="badge" id="badgeRecents">0</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="custom">
+      <svg aria-hidden="true" class="ico"><use href="#i-sparkles"/></svg><span data-i18n="nav.custom">Personnalisé</span>
+      <span class="badge" id="badgePresets">0</span>
+    </button>
+  </nav>
+
+  <button type="button" class="add-custom" id="addCustom">
+    <span class="plus"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></span>
+    <span data-i18n="nav.addPresence">Ajouter une présence</span>
+  </button>
+
+  <div class="side-label" id="systemNav" data-i18n="nav.system">SYSTÈME</div>
+  <nav class="nav" aria-labelledby="systemNav">
+    <button type="button" class="nav-item" data-nav="diagnostics">
+      <svg aria-hidden="true" class="ico"><use href="#i-activity"/></svg><span data-i18n="nav.diagnostics">Diagnostic</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="quests">
+      <svg aria-hidden="true" class="ico"><use href="#i-sparkles"/></svg><span data-i18n="nav.quests">Quêtes Discord</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="settings">
+      <svg aria-hidden="true" class="ico"><use href="#i-settings"/></svg><span data-i18n="nav.settings">Réglages</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="about">
+      <svg aria-hidden="true" class="ico"><use href="#i-info"/></svg><span data-i18n="nav.about">À propos</span>
+    </button>
+  </nav>
+
+  <div class="side-foot">
+    <div class="discord-chip" id="discordChip">
+      <svg aria-hidden="true" class="ico"><use href="#i-discord"/></svg>
+      <div>
+        <div class="dc-title" id="discordChipTitle">Discord</div>
+        <div class="dc-sub" id="discordChipSub">—</div>
+      </div>
+    </div>
+  </div>
+</aside>

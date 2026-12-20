@@ -1,0 +1,62 @@
+<section class="view active" aria-labelledby="title-home" data-view="home">
+  <div class="hero">
+    <div class="hero-glow"></div>
+    <div class="hero-grid"></div>
+    <div class="hero-content">
+      <div class="eyebrow"><span class="pulse-dot"></span><span data-i18n="home.eyebrow">DISCORD ACTIVITY STUDIO</span></div>
+      <h1 id="title-home" class="hero-title" data-i18n="home.title">Fais croire que tu joues.</h1>
+      <p class="hero-sub" data-i18n="home.sub">Lance une activité Discord crédible en un clic : 25 000 jeux officiels, Rich Presence en temps réel, presets personnalisés et diagnostics intégrés.</p>
+      <div class="hero-pills" id="heroPills"></div>
+      <div class="hero-actions">
+        <button type="button" class="btn btn--primary" data-nav="library">
+          <svg aria-hidden="true" class="ico"><use href="#i-grid"/></svg><span data-i18n="home.explore">Explorer la bibliothèque</span>
+        </button>
+        <button type="button" class="btn btn--ghost" data-nav="custom">
+          <svg aria-hidden="true" class="ico"><use href="#i-sparkles"/></svg><span data-i18n="home.custom">Présence personnalisée</span>
+        </button>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <img class="logo-mark logo-mark--hero" src="assets/orbs-logo.png" alt="" aria-hidden="true">
+      <div class="floating-card fc1"><span class="fc-dot"></span>Rich Presence</div>
+      <div class="floating-card fc2"><svg aria-hidden="true" class="ico"><use href="#i-play"/></svg>En jeu</div>
+    </div>
+  </div>
+
+  <div class="quick-grid">
+    <button type="button" class="quick quick--blue" data-nav="library">
+      <span class="quick-icon"><svg aria-hidden="true" class="ico"><use href="#i-grid"/></svg></span>
+      <span class="quick-text">
+        <span class="quick-title" data-i18n="quick.library">Tous les jeux</span>
+        <span class="quick-sub" data-i18n="quick.librarySub">Parcourir le catalogue</span>
+      </span>
+    </button>
+    <button type="button" class="quick quick--teal" data-nav="custom">
+      <span class="quick-icon"><svg aria-hidden="true" class="ico"><use href="#i-plus"/></svg></span>
+      <span class="quick-text">
+        <span class="quick-title" data-i18n="quick.custom">Jeu personnalisé</span>
+        <span class="quick-sub" data-i18n="quick.customSub">Ton propre ID et détails</span>
+      </span>
+    </button>
+    <button type="button" class="quick quick--violet" id="quickRefresh">
+      <span class="quick-icon"><svg aria-hidden="true" class="ico"><use href="#i-refresh"/></svg></span>
+      <span class="quick-text">
+        <span class="quick-title" data-i18n="quick.refresh">Actualiser</span>
+        <span class="quick-sub" data-i18n="quick.refreshSub">Synchroniser le catalogue</span>
+      </span>
+    </button>
+    <button type="button" class="quick quick--amber" data-nav="diagnostics">
+      <span class="quick-icon"><svg aria-hidden="true" class="ico"><use href="#i-activity"/></svg></span>
+      <span class="quick-text">
+        <span class="quick-title" data-i18n="quick.diag">Diagnostic</span>
+        <span class="quick-sub" data-i18n="quick.diagSub">Vérifier ce que Discord voit</span>
+      </span>
+    </button>
+  </div>
+
+  <div class="section-head">
+    <h2 data-i18n="home.recent">Joués récemment</h2>
+    <button type="button" class="link" data-nav="library" data-tab="recents" data-i18n="home.seeAll">Tout voir</button>
+  </div>
+  <div class="row-scroll" id="recentRow"></div>
+</section>

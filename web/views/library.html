@@ -1,0 +1,37 @@
+<section class="view" aria-labelledby="title-library" data-view="library">
+  <div class="view-head">
+    <div>
+      <h1 id="title-library" data-i18n="library.title">Bibliothèque</h1>
+      <p data-i18n="library.sub">Les jeux officiellement détectés par Discord, avec leur présence associée.</p>
+    </div>
+    <div class="view-head-actions">
+      <button type="button" class="btn btn--subtle" id="refreshBtn">
+        <svg aria-hidden="true" class="ico"><use href="#i-refresh"/></svg><span data-i18n="common.refresh">Actualiser</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-field" role="search">
+      <svg aria-hidden="true" class="ico"><use href="#i-search"/></svg>
+      <input id="searchInput" aria-label="Rechercher un jeu" type="text" autocomplete="off" spellcheck="false"
+             data-i18n-ph="library.searchPh" placeholder="Rechercher un jeu, un exe, un alias…">
+      <button type="button" class="search-clear" id="searchClear" aria-label="Effacer"><svg aria-hidden="true" class="ico"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button type="button" class="tab active" data-tab="all"><span data-i18n="library.tabAll">Tous</span><span class="tab-count" id="tabCountAll">0</span></button>
+      <button type="button" class="tab" data-tab="favorites"><span data-i18n="library.tabFav">Favoris</span><span class="tab-count" id="tabCountFav">0</span></button>
+      <button type="button" class="tab" data-tab="recents"><span data-i18n="library.tabRecent">Récents</span><span class="tab-count" id="tabCountRecent">0</span></button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+  <div class="empty hidden" id="gridEmpty">
+    <div class="empty-icon"><svg aria-hidden="true" class="ico"><use href="#i-search"/></svg></div>
+    <h3 data-i18n="library.emptyTitle">Aucun résultat</h3>
+    <p data-i18n="library.emptySub">Essaie un autre nom, un alias ou le nom de l'exécutable.</p>
+  </div>
+  <div class="load-more hidden" id="loadMore">
+    <span class="spinner"></span><span data-i18n="library.loading">Chargement…</span>
+  </div>
+</section>

@@ -1,0 +1,37 @@
+/* Le fond occupe la fenêtre sans déformer l'image. Sans PNG, les couleurs
+   d'origine restent les seules règles actives. */
+#appWallpaper {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: center / cover no-repeat;
+  pointer-events: none;
+}
+.has-wallpaper #appWallpaper { display: block; opacity: .53; }
+.has-wallpaper #appWallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(6, 6, 11, .38), rgba(6, 6, 11, .1) 78%);
+}
+.has-wallpaper .sidebar { background: rgba(10, 10, 16, .86); }
+.has-wallpaper .topbar { background: rgba(8, 8, 12, .80); }
+.has-wallpaper .panel { background-color: rgba(14, 14, 22, .89); }
+.has-wallpaper .hero { background-color: rgba(12, 12, 20, .79); }
+.has-wallpaper .view-head p, .has-wallpaper .section-head .link {
+  color: #dbdce8;
+  text-shadow: 0 1px 5px #090915;
+}
+.has-wallpaper .view-head h1, .has-wallpaper .section-head h2 { text-shadow: 0 2px 6px #090915; }
+.wallpaper-setting, .wallpaper-controls { flex-wrap: wrap; }
+.wallpaper-setting { gap: 12px; }
+.wallpaper-controls { display: flex; align-items: center; gap: 8px; }
+.wallpaper-controls .btn { font-size: 12px; padding: 0 12px; height: 34px; }
+.wallpaper-controls .ico { width: 15px; height: 15px; }
+#wallpaperPreview {
+  width: 56px;
+  height: 34px;
+  background: center / cover no-repeat;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}

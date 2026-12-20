@@ -2,7 +2,7 @@
 # à l’affichage dans l’interface et dans les rapports de diagnostic.
 [package]
 name = "orbs"
-version = "3.3.3"
+version = "4.0.0"
 edition = "2024"
 publish = false
 description = "Orbs — Discord Activity Studio for Windows"

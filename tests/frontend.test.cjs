@@ -3,41 +3,105 @@
 // Les tests de l’interface peuvent ainsi tourner sans ouvrir Orbs ni Discord.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
+const { createApp } = require("../web/js/app.js");
+const { translate } = require("../web/js/i18n.js");
+const { connect } = require("../web/js/bridge.js");
+const { inspectPng, mountWallpaper } = require("../web/js/wallpaper.js");
 
-const source = fs.readFileSync(path.join(__dirname, "..", "web", "js", "app.js"), "utf8");
+const demoPng = () => new Blob([require("node:fs").readFileSync(
+  require("node:path").join(__dirname, "../web/assets/icon-256.png")
+)], { type: "image/png" });
+
+test("PNG validation checks contents and size before decoding", async () => {
+  assert.equal(await inspectPng(demoPng()), null);
+  assert.equal(await inspectPng(new Blob(["x".repeat(90)], { type: "image/png" })), "wallpaper.invalid");
+  assert.equal(await inspectPng({ size: 33 * 1024 * 1024 }), "wallpaper.large");
+  const data = await demoPng().arrayBuffer();
+  new DataView(data).setUint32(16, 200_000);
+  assert.equal(await inspectPng(new Blob([data])), "wallpaper.large");
+});
+
+test("wallpaper survives reopening, failed replacements and cancellation, then resets", async () => {
+  let saved;
+  let fail = false, corrupt = false;
+  const cache = {
+    read: async () => saved,
+    save: async file => { if (fail) throw Error("quota"); saved = file; }
+  };
+  let url = 0;
+  const freed = [];
+  async function openProfile() {
+    const app = harness();
+    app.doc.documentElement = element();
+    app.host.URL = {
+      createObjectURL() { return "blob:test-" + ++url; },
+      revokeObjectURL(value) { freed.push(value); }
+    };
+    app.host.Image = class { async decode() { if (corrupt) throw Error("image"); } };
+    await mountWallpaper(app, cache);
+    return {
+      async select(file) {
+        const chooser = app.getNode("#wallpaperFile");
+        chooser.files = file ? [file] : [];
+        await chooser.onchange();
+      },
+      image: () => app.getNode("#appWallpaper").style.backgroundImage,
+      remove: () => app.getNode("#wallpaperReset").onclick(),
+      caption: () => app.getNode("#wallpaperCaption").dataset.i18n
+    };
+  }
+  const first = await openProfile();
+  await first.select(demoPng());
+  const original = saved;
+  assert.ok(original instanceof Blob);
+  assert.equal(first.caption(), "wallpaper.replace");
+  assert.match(first.image(), /blob:test-1/);
+  const again = await openProfile();
+  assert.match(again.image(), /blob:test-2/);
+  await again.select(null);
+  await again.select(new Blob(["invalid"]));
+  fail = true;
+  await again.select(demoPng());
+  fail = false;
+  corrupt = true;
+  await again.select(demoPng());
+  assert.equal(saved, original);
+  assert.equal(again.image(), 'url("blob:test-2")');
+  corrupt = false;
+  await again.select(demoPng());
+  assert.notEqual(saved, original);
+  await again.remove();
+  assert.equal(saved, null);
+  assert.equal(again.image(), "");
+  assert.equal(again.caption(), "wallpaper.choose");
+  assert.deepEqual(freed.sort(), ["blob:test-2", "blob:test-3", "blob:test-4", "blob:test-5"]);
+});
 
 test("timer labels and stop times render in both languages", () => {
-  const source = fs.readFileSync(path.join(__dirname, "..", "web", "js", "i18n.js"), "utf8");
-  const context = { window: { ORBS_LANG: "fr" } };
-  vm.runInNewContext(source, context);
-  assert.equal(context.t("timer.button"), "Minuteur");
-  assert.equal(context.t("timer.tomorrow", { time: "00:05" }), "Demain à 00:05");
-  context.window.ORBS_LANG = "en";
-  assert.equal(context.t("timer.button"), "Timer");
-  assert.equal(context.t("timer.today", { time: "21:45" }), "Today at 21:45");
+  assert.equal(translate("fr", "timer.button"), "Minuteur");
+  assert.equal(translate("fr", "timer.tomorrow", { time: "00:05" }), "Demain à 00:05");
+  assert.equal(translate("en", "timer.button"), "Timer");
+  assert.equal(translate("en", "timer.today", { time: "21:45" }), "Today at 21:45");
 });
 
 test("the WebView bridge matches out-of-order replies and discards late results", async () => {
   const messages = [];
-  const window = { ipc: { postMessage: (json) => messages.push(JSON.parse(json)) } };
   const timers = new Set();
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "web", "js", "bridge.js"), "utf8"), {
-    window,
+  const window = {
+    ipc: { postMessage: json => messages.push(JSON.parse(json)) },
     setTimeout(fn) { timers.add(fn); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
-  });
-  const game = window.orbs.call("get_game", "1234");
-  const status = window.orbs.call("status");
+  };
+  const call = connect(window);
+  const game = call("get_game", "1234");
+  const status = call("status");
   assert.deepEqual(messages[0].args, ["1234"]);
   window.orbs.reply(messages[1].id, { ok: true });
   window.orbs.reply(messages[0].id, { name: "Test" });
   assert.equal((await game).name, "Test");
   assert.equal((await status).ok, true);
   assert.equal(timers.size, 0);
-  const delayed = window.orbs.call("status");
+  const delayed = call("status");
   for (const timeout of timers) timeout();
   window.orbs.reply(messages[2].id, { ok: true });
   assert.equal((await delayed).code, "timeout");
@@ -97,17 +161,15 @@ function harness({ buttons = [], api = {} } = {}) {
     createElement() { return element(); },
     body: element(), documentElement: {},
   };
-  const context = vm.createContext({
-    document,
-    window: {
-      addEventListener() {}, orbs: { call: (method, ...args) => api[method](...args) },
-      screen: { availWidth: 1280, availHeight: 900 }, devicePixelRatio: 1,
-    },
-    setTimeout() { return 1; }, clearTimeout() {},
-    t(key, vars) { return vars && "count" in vars ? key + ":" + vars.count : key; }, applyI18n() {},
-  });
-  vm.runInContext(source + "\n;globalThis.app = { state, boot, renderNowPlaying, fetchPage, bindProcessForm, renderPresets, renderRecents, openCustomWith, quickLaunch, stopAllProcesses, saveSettings, tickTimer, openTimer, openGame, loadDiscordQuests, launchQuestGames };", context);
-  return { ...context.app, nodes, getNode };
+  const host = { setTimeout() { return 1; }, clearTimeout() {}, setInterval() {} };
+  const fakeApi = async (method, ...args) => {
+    if (method === "bootstrap" && !api[method]) return { ok: true, recents: [] };
+    return api[method](...args);
+  };
+  const fakeText = (_lang, key, values) => values?.count ? key + ":" + values.count : key;
+  const app = createApp(document, host, fakeApi, fakeText);
+  app.custom.bind();
+  return { ...app, nodes, getNode };
 }
 
 // La vue Quêtes reçoit uniquement du texte. Une actualisation ne doit jamais
@@ -123,7 +185,7 @@ test("Discord Quests displays unique game names as text and never launches anyth
     },
   }) });
   app.state.view = "quests";
-  await app.loadDiscordQuests();
+  await app.readQuests();
   assert.deepEqual(calls, ["discord_quest_snapshot"]);
   const list = app.getNode("#questsList");
   assert.equal(list.innerHTML,
@@ -152,11 +214,11 @@ test("refreshing Discord Quests serialises reads and clears previous names even 
     [{ ok: true, quests: [{ title: "Not a game" }] }, "quests.failed"],
   ]) {
     list.innerHTML = "Old game";
-    const pending = app.loadDiscordQuests();
+    const pending = app.readQuests();
     assert.equal(status.textContent, "quests.reading");
     assert.equal(refresh.disabled, true);
     assert.equal(list.innerHTML, "");
-    await app.loadDiscordQuests();
+    await app.readQuests();
     assert.equal(reads.length, 1);
     reads.shift()(result);
     await pending;
@@ -198,7 +260,7 @@ test("now-playing updates every play button", () => {
   const app = harness({ buttons });
   app.state.items = [game("one"), game("two")];
   app.state.running = { gameId: "two", kind: "rpc", name: "Game two", started: 1 };
-  app.renderNowPlaying();
+  app.activity.render();
   assert.equal(buttons[0].classList.contains("is-running"), false);
   assert.equal(buttons[0].title, "common.launch");
   assert.equal(buttons[1].classList.contains("is-running"), true);
@@ -220,9 +282,9 @@ test("the library play button launches an additional instance of the same game",
   app.state.items = [{ ...game("one"), exe: "game.exe" }];
   app.state.runningGames = [first];
   app.getNode("#nowPlaying").queries.set("[data-stop-game]", [stop]);
-  app.renderNowPlaying();
+  app.activity.render();
   assert.equal(play.title, "common.launch");
-  await app.quickLaunch("one");
+  await app.library.quickLaunch("one");
   assert.equal(calls[0].method, "process");
   assert.equal(calls[0].gameId, "one");
   assert.match(app.getNode("#nowPlaying").innerHTML, /data-stop-game="first"[\s\S]+data-stop-game="second"/);
@@ -234,9 +296,9 @@ test("the library play button launches an additional instance of the same game",
 test("a new query starts immediately and its results survive an older late response", async () => {
   const app = searchHarness();
   app.state.query = "old";
-  const old = app.fetchPage(true);
+  const old = app.library.fetchPage(true);
   app.state.query = "new";
-  const current = app.fetchPage(true);
+  const current = app.library.fetchPage(true);
   assert.equal(app.requests.length, 2);
   assert.deepEqual(app.requests.map((request) => request.args[0]), ["old", "new"]);
   app.requests[1].resolve({ items: [game("new")], hasMore: false });
@@ -250,16 +312,16 @@ test("a new query starts immediately and its results survive an older late respo
 
 test("an obsolete tab response cannot clear loading or render before the new tab", async () => {
   const app = searchHarness();
-  const old = app.fetchPage(true);
+  const old = app.library.fetchPage(true);
   app.state.tab = "favorites";
-  const current = app.fetchPage(true);
+  const current = app.library.fetchPage(true);
   assert.equal(app.requests.length, 2);
   assert.equal(app.requests[1].args[1], "favorites");
   app.requests[0].resolve({ items: [game("all")], hasMore: true });
   await old;
   assert.equal(app.state.loading, true);
   assert.deepEqual(ids(app), []);
-  await app.fetchPage(false);
+  await app.library.fetchPage(false);
   assert.equal(app.requests.length, 2);
   app.requests[1].resolve({ items: [game("favorite")], hasMore: false });
   await current;
@@ -269,34 +331,34 @@ test("an obsolete tab response cannot clear loading or render before the new tab
 
 test("pagination appends at the current offset and ignores duplicate scroll requests", async () => {
   const app = searchHarness();
-  const first = app.fetchPage(true);
+  const first = app.library.fetchPage(true);
   app.requests[0].resolve({ items: [game("one"), game("two")], hasMore: true });
   await first;
-  const next = app.fetchPage(false);
-  await app.fetchPage(false);
+  const next = app.library.fetchPage(false);
+  await app.library.fetchPage(false);
   assert.equal(app.requests.length, 2);
   assert.equal(app.requests[1].args[2], 2);
   app.requests[1].resolve({ items: [game("three")], hasMore: false });
   await next;
   assert.deepEqual(ids(app), ["one", "two", "three"]);
-  assert.equal(app.state.offset, 3);
+  assert.equal(app.state.items.length, 3);
 });
 
 test("a reset discards a pending pagination response", async () => {
   const app = searchHarness();
-  const first = app.fetchPage(true);
+  const first = app.library.fetchPage(true);
   app.requests[0].resolve({ items: [game("one")], hasMore: true });
   await first;
-  const next = app.fetchPage(false);
+  const next = app.library.fetchPage(false);
   app.state.query = "replacement";
-  const reset = app.fetchPage(true);
+  const reset = app.library.fetchPage(true);
   assert.equal(app.requests[2].args[2], 0);
   app.requests[2].resolve({ items: [game("replacement")], hasMore: false });
   await reset;
   app.requests[1].resolve({ items: [game("obsolete-page")], hasMore: true });
   await next;
   assert.deepEqual(ids(app), ["replacement"]);
-  assert.equal(app.state.offset, 1);
+  assert.equal(app.state.items.length, 1);
   assert.equal(app.state.hasMore, false);
 });
 
@@ -313,7 +375,6 @@ function processForm(app) {
   form.queries.set("input", inputs);
   form.queries.set("button", buttons);
   form.reportValidity = () => inputs.every((input) => !input.validityMessage);
-  app.bindProcessForm();
   return { form, buttons, submit: () => form.listeners.get("submit")({ preventDefault() {} }) };
 }
 
@@ -393,7 +454,7 @@ test("game details launch a process with the selected stop time", async () => {
     status() { return { runningGames: [] }; },
     bootstrap() { return { recents: [] }; },
   } });
-  app.openGame({ ...game("test"), exe: "game.exe" });
+  app.library.showDetails({ ...game("test"), exe: "game.exe" });
   app.getNode("#mModeAt").onclick();
   app.getNode("#mStopAt").value = "00:05";
   await app.getNode("#mLaunch").onclick();
@@ -417,18 +478,18 @@ test("an active timer can be set, edited and removed for just one instance", asy
   } });
   app.state.runningGames = [first, second];
   const submit = () => app.getNode("#timerForm").onsubmit({ preventDefault() {} });
-  app.openTimer("one");
+  app.activity.editTimer("one");
   app.getNode("#sDuration").value = "0";
   await submit();
   assert.equal(calls.length, 0);
   app.getNode("#sDuration").value = "2";
   await submit();
   assert.match(app.getNode("#nowPlaying").innerHTML, /data-deadline="1700000000"/);
-  app.openTimer("one");
+  app.activity.editTimer("one");
   app.getNode("#sModeAt").onclick();
   app.getNode("#sStopAt").value = "23:12";
   await submit();
-  app.openTimer("one");
+  app.activity.editTimer("one");
   assert.equal(app.getNode("#sDuration").disabled, true);
   await app.getNode("#removeTimer").onclick();
   assert.deepEqual(calls, [
@@ -443,10 +504,10 @@ test("an active timer can be set, edited and removed for just one instance", asy
 test("an expired session closes its timer editor", () => {
   const app = harness();
   app.state.runningGames = [{ kind: "process", instanceId: "one", name: "Game", pid: 123 }];
-  app.openTimer("one");
+  app.activity.editTimer("one");
   app.state.runningGames = [];
-  app.renderNowPlaying();
-  assert.equal(app.state.timerId, null);
+  app.activity.render();
+  assert.equal(app.modal.current, null);
   assert.equal(app.getNode("#modalRoot").innerHTML, "");
 });
 
@@ -491,7 +552,7 @@ test("process presets use stable process IDs without checking Discord first", as
   app.state.presets = [{ id: "manual", method: "process", name: "Manual", exe: "game.exe", durationMinutes: 10, visibleWindow: true, icon: "test.png" }];
   const button = element({ presetPlay: "manual" });
   app.getNode("#presetGrid").queries.set("[data-preset-play]", [button]);
-  app.renderPresets();
+  app.custom.renderPresets();
   await button.onclick();
   assert.equal(calls[0][0], "launch");
   assert.equal(calls[0][1].method, "process");
@@ -507,7 +568,7 @@ test("process recents populate the manual form before considering an application
   const card = element({ recent: "recent-process" });
   app.getNode("#recentRow").queries.set("[data-recent]", [card]);
   app.state.recents = [{ id: "recent-process", method: "process", appId: "1234567890", name: "Recent", exe: "folder/game.exe", durationMinutes: 15, visibleWindow: true }];
-  app.renderRecents();
+  app.library.recents();
   await card.onclick();
   assert.equal(app.state.view, "custom");
   assert.equal(app.getNode("#pName").value, "Recent");
@@ -526,7 +587,7 @@ test("now-playing displays process count, PID, relative executable and remaining
     { kind: "process", gameId: "one", name: "One", pid: 123, exe: "game.exe", relativeExe: "win64/game.exe", started, durationMinutes: 5 },
     { kind: "process", gameId: "two", name: "Two", pid: 456, exe: "other.exe", started, durationMinutes: 0 },
   ];
-  app.renderNowPlaying();
+  app.activity.render();
   const html = app.getNode("#nowPlaying").innerHTML;
   assert.match(html, /now\.activeCount:2/);
   assert.match(html, /data-stop-all-processes/);
@@ -539,7 +600,7 @@ test("remaining-time ticks clamp at zero", () => {
   const app = harness();
   const timer = element({ deadline: Math.floor(Date.now() / 1000) - 20 });
   app.getNode("[data-now-remaining]").queries.set("[data-now-remaining]", [timer]);
-  app.tickTimer();
+  app.activity.tick();
   assert.equal(timer.textContent, "00:00");
 });
 
@@ -551,7 +612,7 @@ test("stop all processes retains the Rich Presence returned by the backend", asy
   app.state.runningGames = [{ kind: "process", name: "Process", gameId: "one" }];
   const button = element();
   app.getNode("#nowPlaying").queries.set("[data-stop-all-processes]", [button]);
-  app.renderNowPlaying();
+  app.activity.render();
   await button.onclick();
   assert.equal(count, 1);
   assert.equal(app.state.running.kind, "rpc");
@@ -562,34 +623,11 @@ test("stop all processes retains the Rich Presence returned by the backend", asy
 test("failed settings saves restore settings and controls and show an error", async () => {
   const app = harness({ api: { save_settings: async () => ({ ok: false, code: "save_failed" }) } });
   app.state.settings = { lang: "fr", accent: "blurple", reduced_motion: false, playtime_hours: 2 };
-  await app.saveSettings({ accent: "rose", reduced_motion: true, playtime_hours: 10 }, false);
+  await app.settings.save({ accent: "rose", reduced_motion: true, playtime_hours: 10 }, false);
   assert.equal(app.state.settings.accent, "blurple");
   assert.equal(app.getNode("#optMotion").checked, false);
   assert.equal(app.getNode("#optPlaytimeHours").value, "2");
   assert.equal(app.getNode("#toasts").children.length, 1);
   assert.equal(app.getNode("#toasts").children[0].className, "toast err");
   assert.match(app.getNode("#toasts").children[0].innerHTML, /toast\.saveFailed/);
-});
-
-test("quest batch skips missing, RPC-only and active titles and continues after errors", async () => {
-  const calls = [];
-  const runningGames = [{gameId:"Active",instanceId:"1",name:"Active"}];
-  const app = harness({api:{
-    discord_quest_snapshot:()=>({ok:true,games:["Missing","RPC","Active","Broken","Good"]}),
-    search_games:name=>({items:[{name:name+" II",exe:"wrong.exe",id:"wrong"},
-      {name,id:name,exe:name==="RPC" || name==="Missing" ? null : "game.exe"}]}),
-    launch(payload){
-      calls.push([payload.gameId,payload.method]);
-      if(payload.name==="Broken") return {ok:false};
-      runningGames.push({...payload,instanceId:"2"});
-      return {ok:true,runningGames};
-    },
-    status:()=>({runningGames})
-  }});
-  app.state.runningGames=runningGames;
-  await app.loadDiscordQuests();
-  await Promise.all([app.launchQuestGames(),app.launchQuestGames()]);
-  assert.deepEqual(calls,[["Broken","process"],["Good","process"]]);
-  assert.match(app.getNode("#questsList").innerHTML,/quests.missing.*quests.missing.*quests.active.*quests.error.*quests.started/);
-  assert.equal(app.getNode("#questsLaunch").disabled,false);
 });

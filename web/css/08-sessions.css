@@ -1,0 +1,67 @@
+/* En cours */
+#nowPlaying { display: grid; gap: 10px; margin-bottom: 20px; }
+.now {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--accent-rgb), .28);
+  background:
+    linear-gradient(90deg, rgba(var(--accent-rgb), .12), transparent 55%),
+    var(--panel);
+  margin-bottom: 0;
+  animation: viewIn .3s var(--ease);
+}
+.now-art {
+  width: 56px; height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex: none;
+  background: var(--panel-3);
+  display: grid;
+  place-items: center;
+}
+.now-art img { width: 100%; height: 100%; object-fit: cover; }
+.now-body { flex: 1; min-width: 0; }
+.now-kicker { font-size: 9.5px; font-weight: 700; letter-spacing: .14em; color: #aeb6ff; display: flex; align-items: center; gap: 6px; }
+.now-name { font-size: 15px; font-weight: 650; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-meta { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-timer { font-family: var(--mono); font-size: 13px; color: var(--text-2); padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,.05); }
+
+/* Quand la dernière session se termine, la liste vide libère sa place.
+   Les commandes d’une session active restent accessibles sur chaque page. */
+#nowPlaying:empty { display: none; }
+#nowPlaying:not(:empty) { margin-bottom: 20px; }
+#nowPlaying .now + .now { margin-top: 8px; }
+.now-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.process-running-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.now-time-group { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.now-remaining { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.now .btn { flex: none; }
+.now .timer-active { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .45); color: var(--text); }
+.process-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 32px; }
+/* Styles communs au minuteur du formulaire manuel, à celui de la fiche du
+   jeu et à la boîte de dialogue ouverte pendant une simulation. */
+.schedule-line, .minutes-field, .timer-actions { display: flex; align-items: center; gap: 10px; }
+.schedule-line { flex-wrap: wrap; }
+.schedule .segmented button { height: 30px; font-size: 12px; }
+.schedule input { width: 114px; color-scheme: dark; font-variant-numeric: tabular-nums; }
+.minutes-field { color: var(--text-2); font-size: 12px; gap: 6px; }
+.minutes-field input { width: 84px; }
+.schedule .field-hint { color: var(--text-2); font-size: 11.5px; }
+.modal.timer-modal { padding: 24px; width: min(414px, 100%); }
+.timer-modal h2 { font-size: 19px; }
+.timer-game { margin: 4px 0 20px; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.timer-actions { justify-content: flex-end; margin-top: 20px; }
+.timer-actions .btn--primary { flex: 1; }
+#mSchedule { border-top: 1px solid var(--line); padding-top: 12px; }
+.process-check { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
+.process-check input { accent-color: var(--accent); width: 16px; height: 16px; }
+#processForm { scroll-margin-top: 20px; }
+#processForm .muted { font-size: 12px; color: var(--muted); }
+#processForm h2 { font-size: 16px; }
+@media (max-width: 1050px) {
+  .now { flex-wrap: wrap; gap: 10px; }
+  .now-body { min-width: 140px; }
+}

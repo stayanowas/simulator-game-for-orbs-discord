@@ -1,4 +1,4 @@
-/* Traductions FR / EN — chargées avant app.js */
+/* Traductions FR / EN du client Windows. */
 // Pour ajouter un libellé, utiliser la même clé dans les deux langues.
 // Garder les mots entre accolades, comme {time}, dans chaque traduction.
 const I18N = {
@@ -122,14 +122,7 @@ const I18N = {
     "diag.noDetection": "Aucune détection enregistrée pour le moment.",
     "diag.copied": "Rapport copié dans le presse-papiers.",
     "quests.title": "Quêtes Discord",
-    "quests.sub": "Lance une simulation pour chaque jeu visible trouvé dans la bibliothèque.",
-    "quests.launch": "Rechercher et tout lancer",
-    "quests.missing": "Introuvable",
-    "quests.active": "Déjà lancé",
-    "quests.started": "Lancé",
-    "quests.error": "Échec",
-    "quests.busy": "Recherche en cours…",
-    "quests.done": "Résultats du lancement",
+    "quests.sub": "Orbs affiche uniquement les noms des jeux repérés dans les quêtes visibles sur Discord.",
     "quests.prompt": "Dans Discord, ouvre Découvrir → Quêtes, puis clique sur Actualiser ici.",
     "quests.minimized": "Discord est réduit. Rouvre sa fenêtre, laisse-la derrière Orbs et clique sur Actualiser.",
     "quests.discordMissing": "Aucune fenêtre Discord détectée. Ouvre l’application Discord sur ton PC et va dans Découvrir → Quêtes, puis actualise.",
@@ -141,6 +134,17 @@ const I18N = {
     "settings.title": "Réglages",
     "settings.sub": "Personnalise l'apparence et le comportement d'Orbs.",
     "settings.appearance": "Apparence",
+    "wallpaper.title": "Fond d’écran",
+    "wallpaper.hint": "PNG facultatif, conservé sur ce PC uniquement.",
+    "wallpaper.choose": "Choisir un PNG",
+    "wallpaper.replace": "Remplacer",
+    "wallpaper.reset": "Retirer",
+    "wallpaper.invalid": "Choisis une image PNG valide.",
+    "wallpaper.large": "Choisis un PNG de 32 Mo et de 40 mégapixels maximum.",
+    "wallpaper.storage": "Impossible d’enregistrer le fond d’écran.",
+    "wallpaper.read": "Impossible de charger le fond d’écran enregistré.",
+    "wallpaper.saved": "Fond d’écran enregistré",
+    "wallpaper.restored": "Fond d’origine rétabli",
     "settings.lang": "Langue",
     "settings.langDesc": "Interface en français ou en anglais.",
     "settings.accent": "Couleur d'accent",
@@ -210,7 +214,13 @@ const I18N = {
     "toast.error": "Une erreur est survenue",
     "toast.launchFailed": "Lancement impossible",
     "toast.noApi": "Interface ouverte hors application",
-    "toast.noApiMsg": "Lance Orbs via main.py ou le raccourci, pas dans un navigateur.",
+    "toast.noApiMsg": "Ouvre Orbs.exe pour utiliser l’application.",
+    "toast.processStopped": "Session arrêtée",
+    "status.online": "Discord connecté",
+    "status.offline": "Discord hors ligne",
+    "status.games": "jeux",
+    "status.local": "100 % local",
+    "status.none": "Aucun",
     "toast.processStarted": "Faux processus lancé",
 
     "card.noExe": "aucun exe",
@@ -359,14 +369,7 @@ const I18N = {
     "diag.noDetection": "No detection recorded yet.",
     "diag.copied": "Report copied to clipboard.",
     "quests.title": "Discord Quests",
-    "quests.sub": "Start a simulation for each visible game found in the library.",
-    "quests.launch": "Find and launch all",
-    "quests.missing": "Not found",
-    "quests.active": "Already running",
-    "quests.started": "Started",
-    "quests.error": "Failed",
-    "quests.busy": "Searching…",
-    "quests.done": "Launch results",
+    "quests.sub": "Orbs only lists game names found in the quests visible in Discord.",
     "quests.prompt": "Open Discover → Quests in Discord, then click Refresh here.",
     "quests.minimized": "Discord is minimized. Restore its window, leave it behind Orbs and click Refresh.",
     "quests.discordMissing": "No Discord window found. Open the Discord desktop app, go to Discover → Quests, then refresh.",
@@ -378,6 +381,17 @@ const I18N = {
     "settings.title": "Settings",
     "settings.sub": "Customize the look and behavior of Orbs.",
     "settings.appearance": "Appearance",
+    "wallpaper.title": "Background",
+    "wallpaper.hint": "Optional PNG, stored only on this PC.",
+    "wallpaper.choose": "Choose a PNG",
+    "wallpaper.replace": "Replace",
+    "wallpaper.reset": "Remove",
+    "wallpaper.invalid": "Choose a valid PNG image.",
+    "wallpaper.large": "Choose a PNG up to 32 MB and 40 megapixels.",
+    "wallpaper.storage": "Couldn’t save your background.",
+    "wallpaper.read": "Couldn’t load your saved background.",
+    "wallpaper.saved": "Background saved",
+    "wallpaper.restored": "Default background restored",
     "settings.lang": "Language",
     "settings.langDesc": "French or English interface.",
     "settings.accent": "Accent color",
@@ -447,7 +461,13 @@ const I18N = {
     "toast.error": "Something went wrong",
     "toast.launchFailed": "Couldn't start",
     "toast.noApi": "Opened outside the app",
-    "toast.noApiMsg": "Run Orbs through main.py or the shortcut, not in a browser.",
+    "toast.noApiMsg": "Open Orbs.exe to use the app.",
+    "toast.processStopped": "Session stopped",
+    "status.online": "Discord connected",
+    "status.offline": "Discord offline",
+    "status.games": "games",
+    "status.local": "100% local",
+    "status.none": "None",
     "toast.processStarted": "Fake process started",
 
     "card.noExe": "no exe",
@@ -477,30 +497,19 @@ const I18N = {
   }
 };
 
-// Une traduction manquante affiche le texte français ou, à défaut, la clé.
-// Les valeurs fournies par l’interface remplacent ensuite les mots entre accolades.
-function t(key, vars) {
-  const lang = (window.ORBS_LANG === "en") ? "en" : "fr";
-  let value = (I18N[lang] && I18N[lang][key]) || (I18N.fr && I18N.fr[key]) || key;
-  if (vars) {
-    for (const [k, v] of Object.entries(vars)) {
-      value = value.replace(new RegExp("\\{" + k + "\\}", "g"), v);
-    }
-  }
-  return value;
+// Un seul passage permet de conserver littéralement les dollars et accolades
+// présents dans les noms de jeux, même quand ils ressemblent à un paramètre.
+export function translate(lang, key, values = {}) {
+  const source = I18N[lang]?.[key] ?? I18N.fr[key] ?? key;
+  return source.replace(/\{(\w+)\}/g, (original, name) => values[name] ?? original);
 }
 
-// Les attributs data-i18n du HTML indiquent les clés à utiliser pour les textes,
-// les indications de saisie et les infobulles. On peut limiter la mise à jour à un bloc.
-function applyI18n(root) {
-  const scope = root || document;
-  scope.querySelectorAll("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.getAttribute("data-i18n"));
-  });
-  scope.querySelectorAll("[data-i18n-ph]").forEach((el) => {
-    el.setAttribute("placeholder", t(el.getAttribute("data-i18n-ph")));
-  });
-  scope.querySelectorAll("[data-i18n-title]").forEach((el) => {
-    el.setAttribute("title", t(el.getAttribute("data-i18n-title")));
-  });
+export function localize(root, t) {
+  for (const [attribute, property] of [
+    ["data-i18n", "textContent"], ["data-i18n-ph", "placeholder"], ["data-i18n-title", "title"]
+  ]) {
+    for (const node of root.querySelectorAll("[" + attribute + "]")) {
+      node[property] = t(node.getAttribute(attribute));
+    }
+  }
 }

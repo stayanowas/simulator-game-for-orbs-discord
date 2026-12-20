@@ -1,0 +1,239 @@
+/* Bibliothèque */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  min-width: 260px;
+  flex: 1;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  transition: border-color .15s, box-shadow .15s;
+}
+.search-field:focus-within { border-color: rgba(var(--accent-rgb), .5); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12); }
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  user-select: text;
+}
+.search-field input::placeholder { color: var(--muted-2); }
+.search-clear { display: none; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; }
+.search-field.has-value .search-clear { display: grid; place-items: center; }
+
+.tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel); }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.tab:hover { color: var(--text-2); }
+.tab.active { background: rgba(255, 255, 255, .08); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.tab-count { font-size: 10px; color: var(--muted-2); }
+.tab.active .tab-count { color: var(--text-2); }
+
+/* Le nombre de cartes par ligne dépend de la place disponible dans la fenêtre. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+  gap: 14px;
+}
+
+.game-card {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform .18s var(--ease), border-color .18s, box-shadow .18s;
+  animation: cardIn .3s var(--ease) both;
+}
+@keyframes cardIn { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
+.game-card:hover { transform: translateY(-3px); border-color: rgba(var(--accent-rgb), .45); box-shadow: 0 16px 36px rgba(0, 0, 0, .45); }
+
+.card-cover {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--panel-3);
+}
+.card-cover img.art { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s var(--ease); }
+.game-card:hover .card-cover img.art { transform: scale(1.045); }
+
+.card-cover--icon {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 90% at 50% 0%, hsl(var(--hue, 240) 70% 22%), transparent 65%),
+    linear-gradient(160deg, #171722, #0d0d14);
+}
+.card-cover--icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(60% 40% at 50% 100%, rgba(0,0,0,.55), transparent);
+}
+.card-cover--icon img.icon {
+  width: 68px; height: 68px;
+  border-radius: 18px;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255,255,255,.08);
+  z-index: 1;
+  transition: transform .3s var(--ease);
+}
+.game-card:hover .card-cover--icon img.icon { transform: scale(1.06) translateY(-2px); }
+
+.card-init {
+  width: 68px; height: 68px;
+  border-radius: 18px;
+  display: grid; place-items: center;
+  font-size: 24px; font-weight: 800;
+  color: #fff;
+  background: linear-gradient(150deg, hsl(var(--hue, 240) 75% 55%), hsl(calc(var(--hue, 240) + 40) 70% 35%));
+  box-shadow: 0 12px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.3);
+  z-index: 1;
+}
+
+.card-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,.35), transparent 35%, transparent 55%, rgba(0,0,0,.72));
+  opacity: .9;
+  z-index: 2;
+}
+
+.card-fav {
+  position: absolute;
+  top: 8px; right: 8px;
+  z-index: 4;
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(10, 10, 14, .6);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, .55);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition: opacity .15s, transform .15s, color .15s, background .15s;
+}
+.game-card:hover .card-fav { opacity: 1; transform: none; }
+.card-fav.is-fav { opacity: 1; transform: none; color: #ffd36b; border-color: rgba(255, 211, 107, .35); }
+.card-fav:hover { background: rgba(255, 211, 107, .18); color: #ffd36b; }
+.card-fav .ico { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+
+.card-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 3;
+  width: 46px; height: 46px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, .35);
+  background: rgba(var(--accent-rgb), .9);
+  color: #fff;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(.85);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .5), 0 0 24px rgba(var(--accent-rgb), .5);
+  transition: opacity .18s, transform .18s var(--ease);
+}
+.card-play .ico { width: 19px; height: 19px; fill: currentColor; stroke: none; margin-left: 2px; }
+.game-card:hover .card-play, .card-play.is-running { opacity: 1; transform: none; }
+.card-play:hover { filter: brightness(1.1); }
+.card-play.is-running { background: rgba(239, 68, 68, .9); border-color: rgba(255, 255, 255, .45); box-shadow: 0 10px 24px rgba(0,0,0,.5), 0 0 20px rgba(239,68,68,.35); }
+.card-play.is-running .ico { margin-left: 0; }
+
+.card-exe {
+  position: absolute;
+  left: 9px; bottom: 8px;
+  z-index: 3;
+  max-width: calc(100% - 18px);
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-family: var(--mono);
+  color: #dfe2ee;
+  background: rgba(8, 8, 12, .62);
+  border: 1px solid rgba(255, 255, 255, .1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-exe.none { color: #f3c56b; border-color: rgba(245, 158, 11, .25); }
+
+.card-info { padding: 10px 11px 11px; }
+.card-name { font-size: 12.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.load-more { display: flex; align-items: center; justify-content: center; gap: 9px; padding: 26px; color: var(--muted); font-size: 12px; }
+
+.spinner {
+  width: 15px; height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .15);
+  border-top-color: var(--accent);
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty-icon {
+  width: 54px; height: 54px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  display: grid; place-items: center;
+  background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.empty h3 { color: var(--text-2); margin-bottom: 6px; }
+.empty p { margin: 0; font-size: 12.5px; }
+
+/* Illustrations de secours */
+.cover-fb {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 90% at 50% 0%, hsl(var(--hue, 240) 65% 22%), transparent 65%),
+    linear-gradient(160deg, #171722, #0c0c12);
+}
+.card-cover img.art { position: relative; z-index: 1; }
+.card-cover img.icon { position: relative; z-index: 1; }
+.card-cover--icon { display: grid; place-items: center; background: transparent; }
+.card-cover--icon::after { z-index: 0; }
+.detail-icon .card-init { width: 64px; height: 64px; font-size: 22px; border-radius: 14px; }
+.iconbtn.is-fav, #mFav.is-fav { color: #ffd36b; border-color: rgba(255, 211, 107, .35); }
+.card-fav .ico { fill: currentColor; stroke: none; }
