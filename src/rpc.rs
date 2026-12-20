@@ -223,7 +223,9 @@ impl Rpc {
     }
 
     pub fn running(&self) -> Option<Value> {
-        let mut view = self.session.as_ref()?.display.clone();
+        let session = self.session.as_ref()?;
+        let mut view = session.display.clone();
+        view["connected"] = json!(session.connected.load(Ordering::Relaxed));
         let now = Utc::now().timestamp();
         let start = view["started"].as_i64().unwrap_or(now);
         view["elapsed"] = json!((now - start).max(0));

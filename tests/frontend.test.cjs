@@ -371,12 +371,67 @@ function processForm(app) {
   app.getNode("#pName").value = "Custom Game";
   app.getNode("#pExe").value = "win64/game.exe";
   app.getNode("#pDuration").value = "5";
-  app.getNode("#pVisible").checked = true;
   form.queries.set("input", inputs);
   form.queries.set("button", buttons);
   form.reportValidity = () => inputs.every((input) => !input.validityMessage);
   return { form, buttons, submit: () => form.listeners.get("submit")({ preventDefault() {} }) };
 }
+
+test("manual process windows use the loaded profile, then only follow saved visibility changes", async () => {
+  for (const initial of [true, false]) {
+    let accepted = true;
+    const app = harness({ api: {
+      bootstrap: () => ({ ok: true, settings: { show_fake_window: initial }, library: { state: "ready" } }),
+      save_settings: () => ({ ok: accepted }),
+    } });
+    app.settings.bind();
+    await app.boot();
+    const manual = app.getNode("#pVisible");
+    const preference = app.getNode("#optFakeWindow");
+    assert.equal(manual.checked, initial);
+    assert.equal(preference.checked, initial);
+
+    manual.checked = !initial;
+    app.navigate("settings");
+    await app.settings.save({ accent: "rose" });
+    app.navigate("custom");
+    assert.equal(manual.checked, !initial);
+    accepted = false;
+    preference.checked = !initial;
+    await preference.onchange();
+    assert.equal(preference.checked, initial);
+    assert.equal(manual.checked, !initial);
+
+    manual.checked = initial;
+    accepted = true;
+    preference.checked = !initial;
+    await preference.onchange();
+    assert.equal(manual.checked, !initial);
+  }
+});
+
+test("legacy process presets and recents inherit the profile unless visibility is explicit", async () => {
+  const app = harness();
+  const button = element({ presetPlay: "demo" });
+  app.getNode("#presetGrid").queries.set("[data-preset-play]", [button]);
+  let launch;
+  app.activity.launch = value => { launch = value; };
+  for (const visible of [true, false]) {
+    app.state.settings.show_fake_window = visible;
+    app.settings.render();
+    for (const override of [undefined, false, true]) {
+      const item = { id: "demo", method: "process", name: "Example", exe: "example.exe" };
+      if (override !== undefined) item.visibleWindow = override;
+      app.state.presets = [item];
+      app.custom.renderPresets();
+      await button.onclick();
+      assert.equal(launch.visibleWindow, override ?? visible);
+      app.custom.edit(item);
+      app.settings.render();
+      assert.equal(app.getNode("#pVisible").checked, override ?? visible);
+    }
+  }
+});
 
 test("manual processes launch without Discord and block duplicate submissions while pending", async () => {
   const calls = [];
@@ -445,6 +500,55 @@ test("a specific local time replaces the duration in process presets", async () 
   await save.onclick();
   assert.equal(calls[1].durationMinutes, 5);
   assert.equal(calls[1].stopAt, undefined);
+});
+
+test("quick launch and the details form follow the current window setting even for old recents", async () => {
+  const calls = [];
+  const app = harness({ api: {
+    launch(payload) { calls.push(payload); return { ok: true, runningGames: [] }; },
+  } });
+  const recent = { ...game("one"), method: "process", exe: "test.exe", durationMinutes: 45 };
+  app.state.items = [recent];
+  for (const enabled of [true, false, true]) {
+    app.state.settings.show_fake_window = enabled;
+    recent.visibleWindow = !enabled;
+    await app.library.quickLaunch("one");
+    assert.equal(calls.at(-1).visibleWindow, enabled);
+    assert.equal(calls.at(-1).durationMinutes, 45);
+    app.library.showDetails(recent);
+    const box = app.getNode("#mVisible");
+    assert.equal(box.checked, enabled);
+    box.checked = !enabled;
+    await app.getNode("#mLaunch").onclick();
+    assert.equal(calls.at(-1).visibleWindow, !enabled);
+    assert.equal(app.state.settings.show_fake_window, enabled);
+  }
+});
+
+test("session window status and Discord presence are separate, publication needs a click", async () => {
+  const calls = [];
+  const gameId = "123456789012345678";
+  const local = { kind: "process", gameId, name: "Example", pid: 123, instanceId: "a", visibleWindow: true };
+  const app = harness({ api: {
+    status() { return { discord: { ipc: true } }; },
+    launch(payload) { calls.push(payload); return { ok: true, runningGames: [local], running: { ...payload, kind: "rpc" } }; },
+  } });
+  const edit = element({ editPresence: "a" });
+  const panel = app.getNode("#nowPlaying");
+  panel.queries.set("[data-edit-presence]", [edit]);
+  app.activity.apply({ runningGames: [{ ...local, windowReady: false }] });
+  assert.match(panel.innerHTML, /now.missing/);
+  app.activity.apply({ runningGames: [{ ...local, windowReady: true }] });
+  assert.match(panel.innerHTML, /now.visible/);
+  await edit.onclick();
+  assert.equal(calls.length, 0);
+  await app.getNode("#mPresence").onclick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "rpc");
+  assert.equal(calls[0].appId, gameId);
+  assert.equal(app.state.runningGames.length, 1);
+  app.activity.apply({ running: { ...app.state.running, connected: false } });
+  assert.match(panel.innerHTML, /now.disconnected/);
 });
 
 test("game details launch a process with the selected stop time", async () => {

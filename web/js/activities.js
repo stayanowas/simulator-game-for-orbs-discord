@@ -15,6 +15,12 @@ function sessionLine(item, t, now) {
     ? [item.relativeExe || item.exe, item.pid && `PID ${item.pid}`]
     : [item.details, item.state];
   const metadata = info.filter(Boolean).join(" · ") || (item.appId ? "App ID " + item.appId : "");
+  const visibility = process
+    ? item.visibleWindow === false ? "now.hidden"
+      : item.windowReady === false ? "now.missing"
+      : item.windowReady === true ? "now.visible" : ""
+    : item.connected === false ? "now.disconnected" : "";
+  const canEditPresence = process && /^\d{10,}$/.test(String(item.gameId));
   const end = ending(item);
   const start = Number(item.started) || 0;
   const id = e(item.instanceId);
@@ -29,12 +35,14 @@ function sessionLine(item, t, now) {
       <div class="now-kicker"><span class="pulse-dot"></span>${t("now.playing")} · ${t(process ? "now.method.process" : "now.method.rpc")}</div>
       <div class="now-name">${e(item.name || "—")}</div>
       <div class="now-meta">${e(metadata)}</div>
+      ${visibility ? `<div class="now-meta session-status">${t(visibility)}</div>` : ""}
     </div>
     <div class="now-time-group">
       <div class="now-timer" data-now-timer data-started="${start}">${elapsed(now - start)}</div>
       ${end ? `<div class="now-remaining">${t("now.remaining")}
         <span data-now-remaining data-deadline="${end}">${elapsed(end - now)}</span></div>` : ""}
     </div>
+    ${canEditPresence ? `<button class="btn btn--ghost" data-edit-presence="${id}">${t("now.presence")}</button>` : ""}
     ${process ? `<button class="btn btn--ghost${end ? " timer-active" : ""}" data-schedule-game="${id}"
       aria-label="${e(timer + " · " + item.name)}">${icon("clock")}<span>${e(timer)}</span></button>` : ""}
     <button class="btn btn--danger" ${stop}>${icon("stop")}<span>${t("now.stop")}</span></button>
@@ -45,6 +53,7 @@ export function activities(ctx) {
   const { $, all, api, modal, state, t, toast } = ctx;
   const seconds = () => Math.floor(Date.now() / 1000);
   const launchedAt = seconds();
+  const pendingWindows = new Map();
   let lastMinute = -1;
   let previous = "";
 
@@ -70,6 +79,13 @@ export function activities(ctx) {
 
   function render() {
     const games = state.runningGames;
+    for (const [id, name] of pendingWindows) {
+      const current = games.find(row => row.instanceId === id);
+      if (current && current.windowReady == null) continue;
+      pendingWindows.delete(id);
+      if (!current) toast(t("toast.processExited"), name, "err");
+      else if (!current.windowReady) toast(t("now.missing"), name, "err");
+    }
     const editing = modal.current?.sessionId;
     if (editing && !games.some(item => item.instanceId === editing)) {
       modal.close();
@@ -99,6 +115,13 @@ export function activities(ctx) {
     bind("[data-stop-all-processes]", () => stop("stop_all_processes"));
     bind("[data-stop-game]", data => stop("stop_game", data.stopGame));
     bind("[data-stop-presence]", () => stop("stop_presence"));
+    // Ouvrir la fiche sans publier. Seul le bouton de présence de la fiche
+    // demande à Discord de mettre à jour le profil.
+    bind("[data-edit-presence]", data => {
+      const current = state.runningGames.find(row => row.instanceId === data.editPresence);
+      if (current) ctx.library.showDetails({ id: current.gameId, name: current.name,
+        icon: current.icon, banner: current.banner, sessionOnly: true });
+    });
     bind("[data-schedule-game]", data => editTimer(data.scheduleGame));
   }
 
@@ -135,7 +158,14 @@ export function activities(ctx) {
     }
     modal.close(origin);
     apply(result);
-    toast(t(process ? "toast.processStarted" : "toast.started"), payload.name);
+    if (process && result.startedInstance) {
+      const current = state.runningGames.find(row => row.instanceId === result.startedInstance);
+      if (!current) toast(t("toast.processExited"), payload.name, "err");
+      else if (current.visibleWindow && current.windowReady !== true) {
+        pendingWindows.set(result.startedInstance, payload.name);
+        toast(t("toast.processPending"), payload.name, "info");
+      } else toast(t("toast.processStarted"), payload.name);
+    } else toast(t(process ? "toast.processStarted" : "toast.started"), payload.name);
     await ctx.library.refreshRecents();
   }
 

@@ -160,7 +160,9 @@ export function library(ctx) {
       </div>
       <div class="detail-body">
         <div class="form-row">${field("details", "mDetails")}${field("state", "mState")}</div>
-        ${game.exe ? '<div id="mSchedule"></div>' : ""}
+        ${game.exe ? `<div id="mSchedule"></div>
+          <label class="process-check"><input id="mVisible" type="checkbox">
+          <span>${t("process.visible")}</span></label>` : ""}
         <div class="detail-actions">
           ${game.exe ? `<button class="btn btn--primary" id="mLaunch">${icon("cpu")}<span>${t("process.launch")}</span></button>` : ""}
           <button class="btn btn--${game.exe ? "ghost" : "primary"}" id="mPresence">
@@ -168,7 +170,8 @@ export function library(ctx) {
           </button>
           <button class="iconbtn${starred ? " is-fav" : ""}" id="mFav" data-fav="${id}" title="${t("detail.fav")}" aria-pressed="${starred}">${icon("star")}</button>
         </div>
-        <p class="detail-hint">${game.exe ? `${t("detail.exe")} · <b>${e(game.exe)}</b> — ${t("detail.hint")}` : t("detail.noExe")}</p>
+        <p class="detail-hint">${game.exe ? `${t("detail.exe")} · <b>${e(game.exe)}</b> — ${t("detail.hint")}`
+          : t(game.sessionOnly ? "detail.presence" : "detail.noExe")}</p>
       </div>
     </div>`);
     // Affecter la propriété CSS séparément empêche toute insertion de style
@@ -179,7 +182,7 @@ export function library(ctx) {
     const action = guard(() => all(".detail-actions button"), type => {
       if (type === "process") {
         const timer = dialog.timer.read();
-        if (timer) return ctx.activity.launch(session(game, timer));
+        if (timer) return ctx.activity.launch(session(game, { ...timer, visibleWindow: $("#mVisible").checked }));
       } else if (live) {
         if (isLive(game)) return ctx.activity.stopPresence();
         modal.close(dialog);
@@ -188,6 +191,7 @@ export function library(ctx) {
       }
     });
     if (game.exe) {
+      $("#mVisible").checked = state.settings.show_fake_window !== false;
       dialog.timer = schedule(ctx, "m");
       $("#mLaunch").onclick = () => action("process");
     }
@@ -197,7 +201,11 @@ export function library(ctx) {
   async function details(item, recent = false) {
     if (!item) return;
     const request = ++openRequest;
-    if (item.method === "process" || (recent && item.appId)) return ctx.custom.edit(item);
+    if (item.method === "process") {
+      // L’historique décrit la dernière fenêtre, pas la préférence actuelle.
+      return ctx.custom.edit({ ...item, visibleWindow: state.settings.show_fake_window !== false });
+    }
+    if (recent && item.appId) return ctx.custom.edit(item);
     const result = await api("get_game", item.id);
     if (request !== openRequest) return;
     if (result.ok) showDetails(result);
@@ -209,10 +217,13 @@ export function library(ctx) {
     const game = byId(id);
     if (!game) return;
     if (!game.exe) return isLive(game) ? ctx.activity.stopPresence() : ctx.activity.launch(presence(game));
-    const options = game.method === "process" ? {
-      durationMinutes: Number(game.durationMinutes) || 0,
-      stopAt: game.stopAt, visibleWindow: !!game.visibleWindow
-    } : {};
+    // Une activité récente mémorise le minuteur. La flèche de lancement
+    // respecte le réglage actuel, même après un lancement sans fenêtre.
+    const options = { visibleWindow: state.settings.show_fake_window !== false };
+    if (game.method === "process") {
+      options.durationMinutes = Number(game.durationMinutes) || 0;
+      options.stopAt = game.stopAt;
+    }
     return ctx.activity.launch(session(game, options));
   }
 

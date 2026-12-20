@@ -5,8 +5,10 @@ use chrono::{DateTime, Local, Utc};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::Cell,
     fs::{self, File},
     io::{self, Write},
+    os::windows::io::AsRawHandle,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::Arc,
@@ -14,8 +16,44 @@ use std::{
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+use windows_sys::Win32::{
+    Foundation::{HWND, LPARAM},
+    System::Threading::WaitForInputIdle,
+    UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible},
+};
 
 const PROGRAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/session.exe"));
+
+/// Vérifie uniquement le PID de notre enfant, sans consulter le titre des fenêtres.
+pub(super) fn has_visible_window(pid: u32) -> io::Result<bool> {
+    struct Search {
+        pid: u32,
+        found: bool,
+    }
+
+    unsafe extern "system" fn inspect(window: HWND, data: LPARAM) -> i32 {
+        // SAFETY: EnumWindows appelle cette fonction de façon synchrone avec
+        // le pointeur fourni ci-dessous. Le handle est celui de l'énumération.
+        unsafe {
+            let search = &mut *(data as *mut Search);
+            let mut owner = 0;
+            GetWindowThreadProcessId(window, &mut owner);
+            if owner == search.pid && IsWindowVisible(window) != 0 {
+                search.found = true;
+                return 0;
+            }
+        }
+        1
+    }
+
+    let mut search = Search { pid, found: false };
+    // SAFETY: search reste en vie pendant toute l'énumération.
+    let ok = unsafe { EnumWindows(Some(inspect), (&raw mut search) as LPARAM) };
+    if ok == 0 && !search.found {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(search.found)
+}
 
 /// Le répertoire est créé exclusivement par cette instance. Si Windows
 /// refuse le démarrage, sa destruction automatique enlève aussi le fichier.
@@ -76,6 +114,7 @@ pub(super) struct Session {
     child: Child,
     control: Option<Arc<ChildStdin>>,
     started: Instant,
+    window_seen: Cell<bool>,
     meta: Value,
     schedule: Timer,
     pub end: Option<DateTime<Utc>>,
@@ -114,6 +153,17 @@ impl Session {
         let mut child = command
             .spawn()
             .map_err(|e| format!("Démarrage impossible. {e}"))?;
+        if visible {
+            // Laisser une courte chance au dialogue de s'initialiser. Un PC
+            // lent continuera le démarrage sans immobiliser les minuteurs.
+            // SAFETY: le handle appartient à child qui est toujours en vie.
+            unsafe { WaitForInputIdle(child.as_raw_handle(), 75) };
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(format!(
+                    "La fenêtre de session s’est arrêtée au démarrage ({status})."
+                ));
+            }
+        }
         let input = Arc::new(child.stdin.take().expect("stdin configuré en canal"));
         if visible && let Some(url) = source["icon"].as_str().filter(|s| !s.is_empty()) {
             artwork(&input, url, dir);
@@ -128,6 +178,7 @@ impl Session {
             child,
             control: Some(input),
             started: Instant::now(),
+            window_seen: Cell::new(false),
             _folder: folder,
             meta,
             schedule: timer,
@@ -145,8 +196,28 @@ impl Session {
         self.end.is_none_or(|t| t > now) && matches!(self.child.try_wait(), Ok(None))
     }
 
+    /// null tant que le démarrage est en cours ou si la fenêtre n'est pas
+    /// demandée. Après trois secondes, signaler son absence et continuer à
+    /// vérifier : une fenêtre tardive reste valide, même une fois réduite.
+    fn window_ready(&self) -> Option<bool> {
+        if self.meta["visibleWindow"] != true {
+            return None;
+        }
+        if !self.window_seen.get() && has_visible_window(self.child.id()).unwrap_or(false) {
+            self.window_seen.set(true);
+        }
+        if self.window_seen.get() {
+            Some(true)
+        } else if self.started.elapsed() >= Duration::from_secs(3) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     pub fn info(&self) -> Value {
         let mut result = self.meta.clone();
+        result["windowReady"] = json!(self.window_ready());
         let (minutes, at) = self.schedule.fields();
         result["durationMinutes"] = json!(minutes);
         result["stopAt"] = json!(at);

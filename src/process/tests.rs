@@ -1,7 +1,7 @@
 //! Tests isolés des options et du gestionnaire. Les seules sessions exécutées
 //! sont des copies du programme de test dans un dossier temporaire unique.
 
-use super::{Sessions, Timer, options};
+use super::{Sessions, Timer, options, session::has_visible_window};
 use chrono::{Local, TimeZone, Utc};
 use serde_json::{Value, json};
 use std::{
@@ -138,6 +138,51 @@ fn dummy(sessions: &Sessions) -> Value {
 }
 
 #[test]
+#[ignore = "Ouvre brièvement une fenêtre sur un bureau Windows interactif"]
+fn fresh_profile_shows_session_window_unless_disabled() {
+    let scratch = Scratch::new();
+    let mut profile = crate::store::Store::new(scratch.0.clone());
+    let sessions = Sessions::new(scratch.0.clone()).unwrap();
+
+    // Profil neuf, option désactivée puis réactivée, et choix par lancement.
+    for (setting, choice, visible) in [
+        (None, None, true),
+        (Some(false), None, false),
+        (Some(true), None, true),
+        (Some(false), Some(true), true),
+        (Some(true), Some(false), false),
+    ] {
+        if let Some(setting) = setting {
+            profile.settings["show_fake_window"] = json!(setting);
+        }
+        let mut request = json!({"exe":"OrbsWindowTest.exe"});
+        if let Some(choice) = choice {
+            request["visibleWindow"] = json!(choice);
+        }
+        let session = sessions.start(request, profile.settings.clone()).unwrap();
+        let id = session["instanceId"].as_str().unwrap();
+        let pid = u32::try_from(session["pid"].as_u64().unwrap()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(if visible { 10 } else { 1 });
+        loop {
+            if has_visible_window(pid).unwrap() {
+                assert!(visible, "Une fenêtre apparaît malgré la désactivation");
+                break;
+            }
+            if Instant::now() >= deadline {
+                assert!(!visible, "La fenêtre de session ne s’est pas affichée");
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(session["visibleWindow"], visible);
+        let current = sessions.active();
+        assert_eq!(current[0]["windowReady"], json!(visible.then_some(true)));
+        assert_eq!(sessions.stop(Some(id)).unwrap(), 1);
+        assert!(!scratch.session(id).exists());
+    }
+}
+
+#[test]
 fn timers_are_independent_and_expire_without_refresh() {
     let scratch = Scratch::new();
     let sessions = Sessions::new(scratch.0.clone()).unwrap();
@@ -150,6 +195,7 @@ fn timers_are_independent_and_expire_without_refresh() {
     assert_ne!(first["pid"], second["pid"]);
     assert_eq!(first["gameId"], second["gameId"]);
     assert_eq!(first["visibleWindow"], false);
+    assert_eq!(first.get("windowReady"), Some(&Value::Null));
     assert!(first_dir.join("bin/OrbsSessionTest.exe").is_file());
     assert_eq!(sessions.active().len(), 2);
 

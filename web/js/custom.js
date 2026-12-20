@@ -34,6 +34,21 @@ export function custom(ctx) {
   let revision = 0;
   let resolved = null;
   let suggestedName = "";
+  let windowDefault;
+
+  // Les anciens presets et les activités récentes peuvent omettre la case.
+  // Une valeur false explicite reste le choix de cette session.
+  function windowVisible(override) {
+    return typeof override === "boolean" ? override : state.settings.show_fake_window !== false;
+  }
+
+  // Conserver le choix manuel quand on change d'onglet, de langue ou de thème.
+  function syncWindowDefault() {
+    const visible = windowVisible();
+    if (visible === windowDefault) return;
+    windowDefault = visible;
+    $("#pVisible").checked = visible;
+  }
 
   function renderPresets() {
     const list = $("#presetGrid");
@@ -55,7 +70,7 @@ export function custom(ctx) {
         const { name, icon, exe, stopAt, visibleWindow, durationMinutes, appId, details, state: status, largeImage, largeText } = item;
         return ctx.activity.launch(item.method === "process"
           ? { method: "process", gameId: "preset:" + item.id, name, icon, exe, stopAt,
-              visibleWindow: !!visibleWindow, durationMinutes: Number(durationMinutes) || 0 }
+              visibleWindow: windowVisible(visibleWindow), durationMinutes: Number(durationMinutes) || 0 }
           : { method: "rpc", name, icon, appId, details, state: status, largeImage, largeText });
       });
     }
@@ -159,13 +174,14 @@ export function custom(ctx) {
     }
     $("#pName").value = item.name || "";
     $("#pExe").value = item.relativeExe || item.exe || "";
-    $("#pVisible").checked = !!item.visibleWindow;
+    $("#pVisible").checked = windowVisible(item.visibleWindow);
     timer.set(item);
     for (const field of all("#processForm input")) field.setCustomValidity("");
     $("#pName").focus();
   }
 
   function bind() {
+    syncWindowDefault();
     timer = schedule(ctx, "p");
     bindForm("#processForm", "#saveProcessPreset", processValues);
     bindForm("#customForm", "#savePreset", presenceValues);
@@ -181,5 +197,5 @@ export function custom(ctx) {
     }
   }
 
-  return { bind, renderPresets, preview, edit, refreshTimer: () => timer?.refresh() };
+  return { bind, renderPresets, preview, edit, syncWindowDefault, refreshTimer: () => timer?.refresh() };
 }

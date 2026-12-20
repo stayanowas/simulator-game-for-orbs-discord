@@ -39,6 +39,7 @@
 .now-time-group { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .now-remaining { font-family: var(--mono); font-size: 10px; color: var(--muted); }
 .now .btn { flex: none; }
+.now .session-status { color: var(--text-2); white-space: normal; }
 .now .timer-active { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .45); color: var(--text); }
 .process-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 32px; }
 /* Styles communs au minuteur du formulaire manuel, à celui de la fiche du
@@ -56,12 +57,13 @@
 .timer-actions { justify-content: flex-end; margin-top: 20px; }
 .timer-actions .btn--primary { flex: 1; }
 #mSchedule { border-top: 1px solid var(--line); padding-top: 12px; }
+.detail-body .process-check { margin-top: 10px; cursor: pointer; }
 .process-check { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-2); }
 .process-check input { accent-color: var(--accent); width: 16px; height: 16px; }
 #processForm { scroll-margin-top: 20px; }
 #processForm .muted { font-size: 12px; color: var(--muted); }
 #processForm h2 { font-size: 16px; }
-@media (max-width: 1050px) {
+@media (max-width: 1150px) {
   .now { flex-wrap: wrap; gap: 10px; }
   .now-body { min-width: 140px; }
 }

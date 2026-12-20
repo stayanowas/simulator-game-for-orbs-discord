@@ -1,4 +1,4 @@
-# Orbs 4.0.0
+# Orbs 4.0.1
 
 <img src="web/assets/icon-256.png" width="88" align="right" alt="Logo Orbs">
 
@@ -17,6 +17,12 @@ Pour ouvrir l’application, double-clique sur **Orbs.exe**. Si tu as téléchar
 Ferme l’ancienne fenêtre avant d’ouvrir la nouvelle. Les favoris, préréglages, activités récentes et préférences sont relus dans le même profil Windows. Aucun transfert manuel n’est nécessaire. Si le démarrage automatique vise un ancien exécutable déplacé, désactive puis réactive cette option dans les réglages de la nouvelle copie.
 
 ### Utilisation
+
+**Petite fenêtre et statut Discord**
+
+Sur un profil neuf, la petite fenêtre de simulation s’ouvre par défaut. Si tu as déjà utilisé Orbs, vérifie **Réglages → Fenêtre du faux processus** et relance la session. Le réglage s’applique aux prochains lancements. Tu peux aussi cocher la case dans la fiche d’un jeu pour une seule session. Un préréglage personnalisé conserve son propre choix.
+
+La fenêtre confirme une session Windows locale. Pour envoyer un statut au client Discord pour Windows, choisis **Afficher sur Discord** sur la fiche du jeu. Depuis une session de la bibliothèque, le bouton **Présence Discord** ouvre la même commande. Tu peux arrêter cette présence séparément depuis l’accueil. Le lancement d’une simulation ne remplace plus un statut actif. La visibilité du statut dépend aussi des paramètres de partage dans Discord.
 
 - **Fond d’écran**. Dans **Réglages → Apparence**, clique sur **Choisir un PNG**. L’image remplit la fenêtre et reste enregistrée dans le profil WebView2 de ce PC. Tu peux déplacer le fichier original ensuite. Utilise **Remplacer** pour changer d’image ou **Retirer** pour revenir au thème par défaut. Les images sont limitées à 32 Mo et 40 mégapixels.
 - **Bibliothèque**. Utilise Ctrl + K pour rechercher un nom, un alias ou un exécutable. Ouvre la fiche d’un jeu pour l’ajouter aux favoris ou choisir un mode d’activité. La première synchronisation nécessite Internet. Un catalogue déjà téléchargé reste disponible pendant les mises à jour.
@@ -66,6 +72,8 @@ Le résultat se trouve dans `target\release\Orbs.exe`. Le code HTML et CSS est a
 ## English
 
 Extract the archive and open **Orbs.exe** or use the standalone executable. Orbs requires Windows x64 and Microsoft Edge WebView2 Runtime. It reads existing preferences from the same Windows profile as version 3. Close the older copy before opening this one. The first catalogue download requires an internet connection.
+
+New profiles show the session window by default. Existing profiles keep their saved setting. To change it, open **Settings → Fake process window** and restart the session. A local session does not publish or clear a Discord status. Select **Show on Discord** on the game details page to request a presence explicitly and stop it separately from Home.
 
 Use the library to search by name, alias or executable. Discord Rich Presence needs the Discord desktop app. Local simulations have individual timers and optional windows. To read quest names, keep **Discover → Quests** open in Discord without minimizing it, then use **Discord Quests → Refresh** in Orbs. This read-only view groups Roblox experiences together, never launches a game and never updates quest progress.
 

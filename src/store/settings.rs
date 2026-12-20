@@ -29,7 +29,7 @@ pub(super) fn set_startup(enabled: bool) -> io::Result<()> {
 pub(super) fn defaults() -> Value {
     json!({
         "lang": "fr", "accent": "blurple", "default_method": "rpc",
-        "start_with_windows": false, "show_fake_window": false,
+        "start_with_windows": false, "show_fake_window": true,
         "auto_refresh": true, "reduced_motion": false, "onboarded": false,
         "playtime_hours": 0, "window": { "width": 1280, "height": 820 }
     })

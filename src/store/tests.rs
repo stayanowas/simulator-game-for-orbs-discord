@@ -22,6 +22,24 @@ impl Drop for Profile {
 }
 
 #[test]
+fn session_window_defaults_to_visible_but_respects_saved_choices() {
+    let dir = Profile::new();
+    assert_eq!(dir.open().settings["show_fake_window"], true);
+    write_json(&dir.0, SETTINGS, &json!({"lang":"en"})).unwrap();
+    let mut store = dir.open();
+    assert_eq!(store.settings["show_fake_window"], true);
+    for enabled in [false, true] {
+        let result = store.apply_settings(
+            &json!({"show_fake_window":enabled}),
+            |_| panic!("unexpected startup change"),
+            || false,
+        );
+        assert_eq!(result["ok"], true);
+        assert_eq!(dir.open().settings["show_fake_window"], enabled);
+    }
+}
+
+#[test]
 fn legacy_ids_survive_bom_duplicates_and_invalid_rows() {
     let dir = Profile::new();
     fs::write(dir.0.join(SETTINGS), "{").unwrap();

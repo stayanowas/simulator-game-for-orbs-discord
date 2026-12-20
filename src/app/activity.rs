@@ -40,14 +40,9 @@ impl App {
         {
             request["banner"] = game["banner"].clone();
         }
-        let result = self
-            .sessions
-            .start(request, self.profile.settings.clone())?;
-        // Garder la présence précédente si le lancement n'a pas abouti.
-        if let Err(message) = self.presence.stop() {
-            self.journal.push(&message);
-        }
-        Ok(result)
+        // Une session Windows ne publie pas de présence et ne doit pas non
+        // plus effacer celle que la personne a explicitement lancée.
+        self.sessions.start(request, self.profile.settings.clone())
     }
 
     pub(super) fn launch(&mut self, data: &Value) -> Value {
@@ -86,6 +81,11 @@ impl App {
                     self.journal.push("Impossible d’enregistrer l’historique.");
                 }
                 let mut answer = self.activities();
+                if local {
+                    // Plusieurs jeux de même nom peuvent coexister. Renvoyer
+                    // l’identifiant exact permet de contrôler le bon démarrage.
+                    answer["startedInstance"] = item["instanceId"].clone();
+                }
                 answer["code"] = json!(success);
                 answer
             }

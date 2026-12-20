@@ -9,8 +9,8 @@ const hours = value => Math.max(0, Math.min(87_600, Math.floor(Number(value) || 
 export function settings(ctx) {
   const { $, all, api, doc, state, t, toast } = ctx;
 
-  function render() {
-    const values = state.settings;
+  function renderControls() {
+    const values = { show_fake_window: true, ...state.settings };
     const accent = values.accent || "blurple";
     doc.body.className = "accent-" + accent;
     doc.body.classList.toggle("reduced-motion", !!values.reduced_motion);
@@ -26,6 +26,12 @@ export function settings(ctx) {
     }
   }
 
+  function render() {
+    renderControls();
+    // Seule la préférence confirmée doit modifier le formulaire personnalisé.
+    ctx.custom.syncWindowDefault();
+  }
+
   // Sérialiser les modifications. Une sauvegarde qui échoue repart des dernières
   // valeurs confirmées, y compris si un autre bouton a été activé entre-temps.
   let pending = Promise.resolve();
@@ -33,7 +39,7 @@ export function settings(ctx) {
     const request = pending.then(async () => {
       const before = state.settings;
       state.settings = { ...before, ...patch };
-      render();
+      renderControls();
       const result = await api("save_settings", patch);
       state.settings = result.settings || (result.ok ? state.settings : before);
       if (typeof result.startup === "boolean") state.settings.start_with_windows = result.startup;
