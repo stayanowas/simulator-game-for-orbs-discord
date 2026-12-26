@@ -6,6 +6,8 @@
 
 [**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
 
+[**Rejoindre le serveur Discord d’Orbs**](https://discord.gg/FRFcvUtjAu)
+
 [Français](#français) · [English](#english) · [Guide du code](#guide-du-code)
 
 ## Français
