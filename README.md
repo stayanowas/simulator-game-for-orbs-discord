@@ -1,8 +1,8 @@
 # Orbs 5.0.0
 
-Cette branche contient la v5 pour Windows x64. Les liens de téléchargement ci-dessous restent ceux de la dernière version publiée. Pour compiler cette branche, utilise `cargo build --release --locked` et ouvre `target/release/Orbs.exe`.
+Pour compiler Orbs v5 sur Windows x64, utilise `cargo build --release --locked` et ouvre `target/release/Orbs.exe`.
 
-Dans **Réglages**, le mode léger réduit les mises à jour et suspend les illustrations, les effets et les oreilles. Les dix langues et les deux couleurs du thème se règlent sous **Apparence**. Laisse de la place au-dessus de la fenêtre pour les oreilles. Les bords et les angles permettent de redimensionner la fenêtre.
+Dans **Réglages**, le mode léger réduit les mises à jour et suspend les illustrations, les effets et les oreilles. Les dix langues et les deux couleurs du thème se règlent sous **Apparence**. Laisse un peu de place au-dessus et sur les côtés pour voir les oreilles et les moustaches animées. L’option **Animations réduites** les garde fixes. Les bords et les angles permettent de redimensionner la fenêtre.
 
 Quand la bibliothèque ne trouve rien, **Chercher sur Steam** transmet la recherche à la boutique Steam. Après sélection, Orbs demande les métadonnées publiques de cet identifiant à SteamCMD.net. Le formulaire reste modifiable et aucun fichier de jeu n’est téléchargé.
 
@@ -21,7 +21,7 @@ Quand la bibliothèque ne trouve rien, **Chercher sur Steam** transmet la recher
 
 Pour ouvrir l’application, double-clique sur **Orbs.exe**. Si tu as téléchargé le dossier complet, extrais d’abord le ZIP et ouvre **Orbs\Orbs.exe**. Tu peux aussi garder seulement l’exécutable. Windows doit disposer de [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
-### Passer de la version 3 à la version 4
+### Passer à la version 5
 
 Ferme l’ancienne fenêtre avant d’ouvrir la nouvelle. Les favoris, préréglages, activités récentes et préférences sont relus dans le même profil Windows. Aucun transfert manuel n’est nécessaire. Si le démarrage automatique vise un ancien exécutable déplacé, désactive puis réactive cette option dans les réglages de la nouvelle copie.
 

@@ -24,7 +24,15 @@ pub fn create(events: &EventLoop<Ui>, settings: &Value) -> Result<Window, tao::e
         .map(|display| display.size().to_logical::<f64>(display.scale_factor()))
         .unwrap_or(LogicalSize::new(1366.0, 900.0));
     let prefs = &settings["window"];
-    let width = fit(prefs["width"].as_f64(), 1280., 960., available.width - 20.);
+    let decorated = settings["ears"] == true && settings["eco"] != true;
+    let room_width = if decorated {
+        (available.width * 0.84)
+            .max(960.)
+            .min(available.width - 20.)
+    } else {
+        available.width - 20.
+    };
+    let width = fit(prefs["width"].as_f64(), 1280., 960., room_width);
     // Reserve room for the decoration and the taskbar in logical pixels.
     let margin = if settings["ears"] == true && settings["eco"] != true {
         (available.height * 0.125).min(width / 9.) + 52.
