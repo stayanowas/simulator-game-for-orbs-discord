@@ -1,4 +1,4 @@
-//! Orbs 4 pour Windows. Le fil principal s'occupe exclusivement de la fenêtre.
+//! Orbs 5 pour Windows. Le fil principal s'occupe exclusivement de la fenêtre.
 #![windows_subsystem = "windows"]
 mod app;
 mod catalog;

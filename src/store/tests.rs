@@ -180,3 +180,17 @@ fn rejected_changes_keep_memory_and_existing_files() {
     assert_eq!(store.recents, original.recents);
     assert_eq!(store.settings, original.settings);
 }
+
+#[test]
+fn studio_validates_preferences() {
+    let dir = Profile::new();
+    let mut store = dir.open();
+    let changes =
+        json!({"lang":"pl","eco":true,"tone":"#ba1100","depth":74,"direction":300,"ears":false});
+    store.save_settings(&changes);
+    store.save_settings(&json!({"lang":"invalid","depth":999,"tone":"red","direction":-1}));
+    let restored = dir.open();
+    for (field, value) in changes.as_object().unwrap() {
+        assert_eq!(&restored.settings[field], value);
+    }
+}

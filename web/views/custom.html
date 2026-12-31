@@ -12,17 +12,18 @@
     <div class="form-row">
       <label class="field">
         <span class="field-label" data-i18n="process.name">Nom du jeu</span>
-        <input id="pName" required maxlength="100" placeholder="Mon jeu">
+        <input id="pName" data-i18n-ph="process.name" required maxlength="100" placeholder="Mon jeu">
       </label>
       <label class="field">
         <span class="field-label" data-i18n="process.exe">Nom de l’exécutable (.exe)</span>
-        <input id="pExe" required maxlength="240" placeholder="jeu.exe ou win64/jeu.exe" spellcheck="false">
+        <input id="pExe" required maxlength="240" placeholder="bin/game.exe" spellcheck="false">
         <span class="field-hint" data-i18n="process.exeHint">Nom ou chemin relatif se terminant par .exe, sans chemin complet C:.</span>
       </label>
     </div>
     <div class="process-options">
 
       <div id="pSchedule"></div>
+      <button type="button" class="btn btn--ghost hidden" id="steamSource">SteamDB ↗</button>
       <label class="process-check"><input id="pVisible" type="checkbox"><span data-i18n="process.visible">Afficher la petite fenêtre du processus</span></label>
     </div>
     <p class="field-hint" data-i18n="process.note">Les processus tournent en parallèle. Leur détection par Discord dépend de son catalogue et de ses réglages.</p>

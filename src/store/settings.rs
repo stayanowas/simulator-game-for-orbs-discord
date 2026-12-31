@@ -28,6 +28,7 @@ pub(super) fn set_startup(enabled: bool) -> io::Result<()> {
 
 pub(super) fn defaults() -> Value {
     json!({
+        "eco":false, "ears":true, "fade":false, "tone":"#5865f2", "finish":"#fa82b1", "depth":40, "direction":110, "opacity":53,
         "lang": "fr", "accent": "blurple", "default_method": "rpc",
         "start_with_windows": false, "show_fake_window": true,
         "auto_refresh": true, "reduced_motion": false, "onboarded": false,
@@ -43,10 +44,18 @@ pub(super) fn patch(mut base: Value, incoming: &Value) -> Value {
     };
     for (field, value) in fields {
         let allowed = match field.as_str() {
-            "lang" => matches!(value.as_str(), Some("en" | "fr")),
+            "lang" => matches!(
+                value.as_str(),
+                Some("en" | "fr" | "es" | "pt" | "it" | "de" | "nl" | "pl" | "tr" | "id")
+            ),
+            "tone" | "finish" => value.as_str().is_some_and(|s| {
+                s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|c| c.is_ascii_hexdigit())
+            }),
+            "depth" | "opacity" => value.as_u64().is_some_and(|n| n <= 100),
+            "direction" => value.as_u64().is_some_and(|n| n <= 360),
             "accent" => matches!(
                 value.as_str(),
-                Some("blurple" | "violet" | "emerald" | "rose" | "amber")
+                Some("custom" | "blurple" | "violet" | "emerald" | "rose" | "amber")
             ),
             "default_method" => matches!(value.as_str(), Some("process" | "rpc")),
             "window" => {

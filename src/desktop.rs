@@ -2,6 +2,7 @@
 //! d'état dans l'ordre et deux lecteurs indépendants servent les opérations
 //! potentiellement lentes. L'interface n'attend jamais un téléchargement.
 mod assets;
+mod neon;
 pub mod windows;
 use crate::{
     app::App,
@@ -79,6 +80,7 @@ fn read_queue(
     thread::Builder::new().name(name.into()).spawn(move || {
         for req in inbox {
             let value = match req.method {
+                Action::Steam => crate::catalog::steam(req.first()),
                 Action::ResolveApp => catalog.resolve(req.text()),
                 Action::DiscordQuestSnapshot => quests::snapshot(&catalog),
                 _ => failure("invalid_request"),
@@ -114,8 +116,8 @@ fn dispatch(
                 };
                 let id = req.id;
                 let response = match req.method {
-                    Action::ResolveApp | Action::DiscordQuestSnapshot => {
-                        let queue = if req.method == Action::ResolveApp {
+                    Action::Steam | Action::ResolveApp | Action::DiscordQuestSnapshot => {
+                        let queue = if req.method != Action::DiscordQuestSnapshot {
                             &resolver
                         } else {
                             &quests
@@ -148,6 +150,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (context, web) = browser(&window, &dir, events.create_proxy())?;
     let (sender, handle) = dispatch(app, events.create_proxy())?;
     let mut worker = Some(handle);
+    let mut decoration = neon::Decoration::default();
     window.set_visible(true);
 
     events.run(move |event, _, flow| {
@@ -155,6 +158,15 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _keep_alive = &context;
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(Ui::Incoming(message)) if message.method == Action::Ears => {
+                decoration.configure(message.first(), &window);
+                reply(&web, message.id, serde_json::json!({"ok":true}));
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Moved(_) | WindowEvent::Resized(_),
+                ..
+            } => decoration.refresh(&window),
+            Event::MainEventsCleared => decoration.tick(&window),
             Event::UserEvent(Ui::Reply(id, data)) => reply(&web, id, data),
             Event::UserEvent(Ui::Incoming(request)) if request.method == Action::Window => {
                 reply(&web, request.id, windows::action(&window, request.text()));
@@ -181,6 +193,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 *flow = ControlFlow::Exit;
             }
             _ => {}
+        }
+        if *flow == ControlFlow::Wait {
+            if let Some(at) = decoration.next() {
+                *flow = ControlFlow::WaitUntil(at);
+            }
         }
     });
 }

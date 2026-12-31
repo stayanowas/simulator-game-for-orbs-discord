@@ -1,0 +1,37 @@
+body { background:var(--bg-paint,var(--bg)); --muted:#a4a8ba; --muted-2:#989eb1 }
+body .sidebar {background:var(--sidebar-paint)}
+body .topbar {background:var(--bg-2-paint)}
+body :is(.panel,.hero,.quick,.recent-card,.now,.game-card,.modal,.toast,.tabs,.search-field) {background:var(--panel-paint)}
+body .btn--primary {background:var(--accent);color:var(--ink)}
+.has-wallpaper #appWallpaper {opacity:var(--photo)}
+.has-wallpaper body :is(.sidebar,.panel,.hero,.quick,.game-card,.now) { background:linear-gradient(120deg,color-mix(in srgb,var(--panel) 79%,transparent),color-mix(in srgb,var(--bg) 67%,transparent)) }
+.colorStudio {padding:8px 0 20px}
+.mix,.mix label,.dial,.dials,#storeSearch {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mix label {gap:6px;cursor:pointer;font-weight:600}
+#language,.mix input:not([type=checkbox]) {border-radius:8px;background:var(--bg);border:1px solid var(--line-strong);color:var(--text);padding:7px 10px;height:38px;color-scheme:dark;font:inherit}
+#language {min-width:176px}
+.mix input:not([type]) {width:90px;font-family:var(--mono)}
+.mix input[type=color] {cursor:pointer;width:52px;padding:2px}
+.mix input[type=color]:focus {outline:2px solid white}
+#mixBar {flex:1;min-width:60px;height:14px;border-radius:20px}
+#tones {display:grid;grid-template-columns:repeat(12,1fr);gap:7px;margin:18px 0}
+#tones button {height:23px;border:1px solid #ffffff30;border-radius:7px;cursor:pointer}
+#tones button:hover {outline:2px solid white}
+.dial {font-size:12px;flex:1;min-width:220px;color:var(--text-2)}
+.dial input {flex:1;min-width:80px;accent-color:var(--accent-2)}
+.dial output {min-width:38px}
+.wallpaper-setting .dial {order:4;flex-basis:100%}
+#storeSearch {justify-content:center;max-width:740px;margin:16px auto}
+#storeSearch button {white-space:normal;height:auto;min-height:38px;overflow-wrap:anywhere}
+.edge {position:fixed;z-index:99999;user-select:none}
+.edge-e,.edge-w {inset-block:11px;width:5px}
+.edge-n,.edge-s {inset-inline:11px;height:5px}
+.edge-nw,.edge-ne,.edge-sw,.edge-se {width:11px;height:11px}
+.edge-n,.edge-ne,.edge-nw {top:0}
+.edge-s,.edge-se,.edge-sw {bottom:0}
+.edge-w,.edge-nw,.edge-sw {left:0}
+.edge-e,.edge-ne,.edge-se {right:0}
+.economy *, .economy *::before, .economy *::after,body.economy::before {animation:none!important;transition:none!important;box-shadow:none!important;filter:none!important;backdrop-filter:none!important}
+body.economy::before,.economy :is(#appWallpaper,.hero-grid,.hero-glow,.floating-card,.card-veil){display:none}
+.economy .card-cover {height:90px;aspect-ratio:auto;background:var(--bg-2)}
+.economy .card-init {font-size:19px}

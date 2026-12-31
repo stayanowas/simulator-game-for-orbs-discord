@@ -96,7 +96,7 @@ export function activities(ctx) {
     if (state.running && (state.running.kind === "rpc" || !games.length)) sessions.unshift(state.running);
     // Calculer le temps à l’écran sans reconstruire et défocaliser les boutons
     // lors de chaque sondage. La donnée « elapsed » change toutes les secondes.
-    const signature = JSON.stringify([state.settings.lang, sessions], (key, v) => key === "elapsed" ? undefined : v);
+    const signature = JSON.stringify([state.settings.lang, state.settings.eco, sessions], (key, v) => key === "elapsed" ? undefined : v);
     if (signature === previous) return;
     previous = signature;
     const panel = $("#nowPlaying");
@@ -106,7 +106,7 @@ export function activities(ctx) {
       <button class="btn btn--danger" data-stop-all-processes>${icon("stop")}<span>${t("now.stopAll")}</span></button>
     </div>` : "";
     const now = seconds();
-    panel.innerHTML = title + sessions.map(row => sessionLine(row, t, now)).join("");
+    panel.innerHTML = title + sessions.map(row => sessionLine(state.settings.eco ? {...row,icon:null,banner:null} : row, t, now)).join("");
     const bind = (selector, action) => {
       for (const button of all(selector, panel)) {
         button.onclick = guard(() => [button], () => action(button.dataset));

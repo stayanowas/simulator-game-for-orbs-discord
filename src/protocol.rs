@@ -11,6 +11,8 @@ pub enum Action {
     Quit,
     Bootstrap,
     Status,
+    Ears,
+    Steam,
     SearchGames,
     GetGame,
     RefreshLibrary,

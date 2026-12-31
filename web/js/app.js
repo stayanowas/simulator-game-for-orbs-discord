@@ -22,7 +22,7 @@ function initialState() {
 export function createApp(doc, host, api, translator = translate) {
   const state = initialState();
   const t = (key, vars) => translator(state.settings.lang || "fr", key, vars);
-  const number = value => Number(value || 0).toLocaleString(state.settings.lang === "en" ? "en-US" : "fr-FR");
+  const number = value => Number(value || 0).toLocaleString(state.settings.lang || "fr");
   const ctx = { ...uiTools(doc, host), api, state, t, number };
   const { $, toast } = ctx;
   Object.assign(ctx, shell(ctx));
@@ -101,7 +101,7 @@ export function createApp(doc, host, api, translator = translate) {
       state.presets = response.presets || [];
       state.dataDir = response.dataDir || "";
       if (response.version) {
-        $("#versionTag").textContent = $("#aboutVersion").textContent = "v" + response.version;
+        $("#versionTag").textContent = $("#aboutVersion").textContent = "v" + response.version.replace(/\.0\.0$/, "");
       }
       applyStatus(response);
       ctx.settings.render();
@@ -129,11 +129,26 @@ export function createApp(doc, host, api, translator = translate) {
     ctx.library.bind();
     ctx.settings.bind();
     ctx.custom.bind();
-    mountWallpaper(ctx);
     $("#quickRefresh").onclick = $("#refreshBtn").onclick = refresh;
     await boot();
-    host.setInterval(ctx.activity.tick, 1000);
-    host.setInterval(poll, 1600);
+    mountWallpaper(ctx);
+    let statusJob, clockJob;
+    ctx.heartbeat = () => {
+      host.clearInterval?.(statusJob);
+      host.clearInterval?.(clockJob);
+      const eco = state.settings.eco;
+      if (eco && doc.hidden) return;
+      statusJob = host.setInterval(poll, eco ? 12000 : 1600);
+      clockJob = host.setInterval(() => {
+        if (!eco || state.running || state.runningGames.length || state.view === "custom") ctx.activity.tick();
+      }, 1000);
+    };
+    doc.addEventListener("visibilitychange", () => {
+      if (!state.settings.eco) return;
+      ctx.heartbeat();
+      if (!doc.hidden) poll();
+    });
+    ctx.heartbeat();
   }
 
   return { ...ctx, boot, start, poll };

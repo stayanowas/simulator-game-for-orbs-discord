@@ -1,6 +1,8 @@
 //! Façade du catalogue. Un seul chargement peut avoir lieu à la fois.
 //! Les recherches lisent une version immuable de l’index. Le téléchargement,
 //! la lecture du disque et le tri s’effectuent sans bloquer ces recherches.
+mod steam;
+pub use steam::steam;
 mod artwork;
 mod index;
 mod source;
