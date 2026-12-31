@@ -52,6 +52,7 @@ export function shell(ctx) {
     const view = destination === "favorites" ? "library" : destination;
     if (destination === "favorites") tab = "favorites";
     const changed = view !== state.view || tab !== state.tab;
+    if (view !== "library" && state.settings.eco && state.view === "library") ctx.library.release();
     state.view = view;
     state.tab = tab;
     navigation();
@@ -93,6 +94,14 @@ export function shell(ctx) {
   }
 
   function bindNavigation() {
+    for (const dir of ["n","ne","e","se","s","sw","w","nw"]) {
+      const area = doc.createElement?.("div");
+      if (!area) continue;
+      area.className = "edge edge-" + dir;
+      area.style.cursor = dir + "-resize";
+      area.onmousedown = e => { if (!e.button) { e.preventDefault(); changeWindow("size-"+dir); } };
+      doc.body.appendChild?.(area);
+    }
     for (const button of all("[data-nav]")) {
       const { nav, tab } = button.dataset;
       button.onclick = () => navigate(nav, tab);

@@ -78,14 +78,16 @@ export function mountWallpaper(ctx, cache = storage(ctx.host.indexedDB)) {
     try {
       let image = null;
       if (file) {
-        const issue = await inspectPng(file);
+        const other = ["image/jpeg","image/webp"].includes(file.type);
+        const issue = other ? (file.size > 16*1024*1024 ? "wallpaper.large" : null) : await inspectPng(file);
         if (issue) return toast(t(issue), "", "err");
         // Détacher les octets du fichier original. Le fond survit à son déplacement.
-        image = persist ? new Blob([await file.arrayBuffer()], { type: "image/png" }) : file;
+        image = persist ? new Blob([await file.arrayBuffer()], { type: file.type || "image/png" }) : file;
         candidate = host.URL.createObjectURL(image);
         const decoder = new host.Image();
         decoder.src = candidate;
         await decoder.decode();
+        if (other && decoder.naturalWidth * decoder.naturalHeight > 24000000) return toast(t('wallpaper.large'), '', 'err');
       }
       if (persist) {
         problem = "wallpaper.storage";
@@ -118,5 +120,6 @@ export function mountWallpaper(ctx, cache = storage(ctx.host.indexedDB)) {
     input.value = "";
     if (file) return run("save", file);
   };
-  return run("load");
+  ctx.wall = enabled => enabled ? run("load") : show(null);
+  return ctx.wall(!ctx.state?.settings.eco);
 }

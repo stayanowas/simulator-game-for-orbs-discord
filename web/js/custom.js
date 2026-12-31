@@ -53,7 +53,7 @@ export function custom(ctx) {
   function renderPresets() {
     const list = $("#presetGrid");
     list.innerHTML = state.presets.map(item => `<div class="preset-card" data-preset="${e(item.id)}">
-      <div class="preset-art">${picture(item.icon, "sparkles")}</div>
+      <div class="preset-art">${picture(!state.settings.eco && item.icon, "sparkles")}</div>
       <div style="min-width:0">
         <div class="preset-name">${e(item.name)}</div>
         <div class="preset-sub">${e(presetCaption(item, t))}</div>
@@ -132,7 +132,7 @@ export function custom(ctx) {
   function preview() {
     const label = $("#cName").value.trim();
     const placeholder = $("#cAppId").value.trim() ? e(initials(label)) : icon("sparkles");
-    $("#pvArt").innerHTML = resolved?.icon ? picture(resolved.icon) : `<div class="pv-fallback">${placeholder}</div>`;
+    $("#pvArt").innerHTML = !state.settings.eco && resolved?.icon ? picture(resolved.icon) : `<div class="pv-fallback">${placeholder}</div>`;
     $("#pvName").textContent = label || resolved?.name || t("custom.unknownApp");
     $("#pvDetails").textContent = $("#cDetails").value.trim() || t("detail.detailsPh");
     const info = $("#cState").value.trim();
@@ -172,6 +172,7 @@ export function custom(ctx) {
       $("#cAppId").value ||= item.id || "";
       return resolve(false);
     }
+    $("#steamSource").classList.add("hidden");
     $("#pName").value = item.name || "";
     $("#pExe").value = item.relativeExe || item.exe || "";
     $("#pVisible").checked = windowVisible(item.visibleWindow);

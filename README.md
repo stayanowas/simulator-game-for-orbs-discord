@@ -1,4 +1,11 @@
-# Orbs 4.0.1
+# Orbs 5.0.0
+
+Cette branche contient la v5 pour Windows x64. Les liens de téléchargement ci-dessous restent ceux de la dernière version publiée. Pour compiler cette branche, utilise `cargo build --release --locked` et ouvre `target/release/Orbs.exe`.
+
+Dans **Réglages**, le mode léger réduit les mises à jour et suspend les illustrations, les effets et les oreilles. Les dix langues et les deux couleurs du thème se règlent sous **Apparence**. Laisse de la place au-dessus de la fenêtre pour les oreilles. Les bords et les angles permettent de redimensionner la fenêtre.
+
+Quand la bibliothèque ne trouve rien, **Chercher sur Steam** transmet la recherche à la boutique Steam. Après sélection, Orbs demande les métadonnées publiques de cet identifiant à SteamCMD.net. Le formulaire reste modifiable et aucun fichier de jeu n’est téléchargé.
+
 
 <img src="web/assets/icon-256.png" width="88" align="right" alt="Logo Orbs">
 
@@ -26,7 +33,7 @@ Sur un profil neuf, la petite fenêtre de simulation s’ouvre par défaut. Si t
 
 La fenêtre confirme une session Windows locale. Pour envoyer un statut au client Discord pour Windows, choisis **Afficher sur Discord** sur la fiche du jeu. Depuis une session de la bibliothèque, le bouton **Présence Discord** ouvre la même commande. Tu peux arrêter cette présence séparément depuis l’accueil. Le lancement d’une simulation ne remplace plus un statut actif. La visibilité du statut dépend aussi des paramètres de partage dans Discord.
 
-- **Fond d’écran**. Dans **Réglages → Apparence**, clique sur **Choisir un PNG**. L’image remplit la fenêtre et reste enregistrée dans le profil WebView2 de ce PC. Tu peux déplacer le fichier original ensuite. Utilise **Remplacer** pour changer d’image ou **Retirer** pour revenir au thème par défaut. Les images sont limitées à 32 Mo et 40 mégapixels.
+- **Fond d’écran**. Dans **Réglages → Apparence**, clique sur **Parcourir…**. L’image remplit la fenêtre et reste enregistrée dans le profil WebView2 de ce PC. Tu peux déplacer le fichier original ensuite. Utilise **Remplacer** pour changer d’image ou **Retirer** pour revenir au thème par défaut. Limites pour les PNG : 32 Mo et 40 mégapixels. Pour les JPEG et WebP : 16 Mo et 24 mégapixels.
 - **Bibliothèque**. Utilise Ctrl + K pour rechercher un nom, un alias ou un exécutable. Ouvre la fiche d’un jeu pour l’ajouter aux favoris ou choisir un mode d’activité. La première synchronisation nécessite Internet. Un catalogue déjà téléchargé reste disponible pendant les mises à jour.
 - **Rich Presence**. Ouvre Discord pour Windows. Orbs peut afficher une activité à la fois sur ton profil via le canal local de Discord. Les détails et l’image dépendent des paramètres de l’application Discord sélectionnée.
 - **Sessions**. Le mode processus utilise le petit programme Rust intégré dans Orbs. Chaque simulation possède sa propre fenêtre facultative et peut être fermée séparément. La réduction conserve la session active. Si l’icône du jeu est indisponible, la fenêtre garde le logo Orbs.
@@ -79,7 +86,7 @@ New profiles show the session window by default. Existing profiles keep their sa
 
 Use the library to search by name, alias or executable. Discord Rich Presence needs the Discord desktop app. Local simulations have individual timers and optional windows. To read quest names, keep **Discover → Quests** open in Discord without minimizing it, then use **Discord Quests → Refresh** in Orbs. This read-only view groups Roblox experiences together, never launches a game and never updates quest progress.
 
-In **Settings → Appearance**, choose an optional PNG background. It is stored locally in the WebView2 profile. Select **Remove** to restore the default theme.
+In **Settings → Appearance**, choose an optional PNG, JPEG or WebP background. It is stored locally in the WebView2 profile. Select **Remove** to restore the default theme.
 
 ## Licence
 

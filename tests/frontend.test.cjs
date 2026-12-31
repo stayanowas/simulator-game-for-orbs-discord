@@ -735,3 +735,11 @@ test("failed settings saves restore settings and controls and show an error", as
   assert.equal(app.getNode("#toasts").children[0].className, "toast err");
   assert.match(app.getNode("#toasts").children[0].innerHTML, /toast\.saveFailed/);
 });
+
+test("localized v5 controls and timer tokens", () => {
+  for (const lang of ["fr","en","tr","es","it","de","pt","id","nl","pl"]) {
+    assert.ok(translate(lang,"v5.eco").length > 2);
+    assert.ok(translate(lang,"timer.today",{time:"21:05"}).includes("21:05"));
+  }
+  assert.equal(new Set(["fr","en","tr","es","it","de","pt","id","nl","pl"].map(l=>translate(l,"lang.name"))).size,10);
+});

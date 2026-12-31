@@ -1,4 +1,6 @@
+import { studio } from "./studio.js";
 const options = {
+  saver: "eco", neon: "ears",
   optMotion: "reduced_motion",
   optStartup: "start_with_windows",
   optAutoRefresh: "auto_refresh",
@@ -9,21 +11,17 @@ const hours = value => Math.max(0, Math.min(87_600, Math.floor(Number(value) || 
 export function settings(ctx) {
   const { $, all, api, doc, state, t, toast } = ctx;
 
+  const editor = studio(ctx,save);
   function renderControls() {
-    const values = { show_fake_window: true, ...state.settings };
+    const values = { ears: true, show_fake_window: true, ...state.settings };
     const accent = values.accent || "blurple";
     doc.body.className = "accent-" + accent;
     doc.body.classList.toggle("reduced-motion", !!values.reduced_motion);
-    doc.documentElement.lang = values.lang === "en" ? "en" : "fr";
+    doc.documentElement.lang = values.lang || "fr";
+    editor.display(values);
     for (const [id, key] of Object.entries(options)) $("#" + id).checked = !!values[key];
     $("#optPlaytimeHours").value = String(hours(values.playtime_hours));
     $("#dataPath").textContent = state.dataDir;
-    for (const node of all("#langSeg button")) {
-      node.classList.toggle("active", node.dataset.lang === doc.documentElement.lang);
-    }
-    for (const node of all("#swatches .swatch")) {
-      node.classList.toggle("active", node.dataset.accent === accent);
-    }
   }
 
   function render() {
@@ -44,7 +42,12 @@ export function settings(ctx) {
       state.settings = result.settings || (result.ok ? state.settings : before);
       if (typeof result.startup === "boolean") state.settings.start_with_windows = result.startup;
       render();
-      if (state.settings.lang !== before.lang) ctx.refreshLocale();
+      if (!!state.settings.eco !== !!before.eco) {
+        ctx.library.release();
+        ctx.heartbeat?.();
+        ctx.wall?.(!state.settings.eco);
+      }
+      if (state.settings.lang !== before.lang || state.settings.eco !== before.eco) ctx.refreshLocale();
       if (!result.ok) toast(t("toast.saveFailed"), result.message, "err");
       else if (!silent) toast(t("settings.saved"));
       return result;
@@ -54,8 +57,7 @@ export function settings(ctx) {
   }
 
   function bind() {
-    for (const node of all("#langSeg button")) node.onclick = () => save({ lang: node.dataset.lang });
-    for (const node of all("#swatches .swatch")) node.onclick = () => save({ accent: node.dataset.accent });
+    editor.bind();
     for (const [id, key] of Object.entries(options)) {
       const toggle = $("#" + id);
       toggle.onchange = () => save({ [key]: toggle.checked }, false);

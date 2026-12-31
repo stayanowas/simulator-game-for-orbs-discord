@@ -65,7 +65,52 @@ export function library(ctx) {
     }
   }
 
+  function suggest() {
+    const target = $("#storeSearch");
+    target.replaceChildren?.();
+    if (state.tab !== "all" || !state.query) return;
+    const token = revision;
+    function choice(title, callback) {
+      const button = ctx.doc.createElement("button");
+      button.className = "btn btn--ghost";
+      button.textContent = title;
+      button.onclick = callback;
+      target.append(button);
+    }
+    function fill(name, exe, id) {
+      const source = $("#steamSource");
+      source.classList.toggle("hidden",!id);
+      source.onclick = () => api("open_url","https://steamdb.info/app/"+id+"/config/");
+      $("#pName").oninput = () => source.classList.add("hidden");
+      ctx.navigate("custom");
+      $("#pName").value = name;
+      $("#pExe").value = exe;
+      $("#pExe").setCustomValidity("");
+      $("#pExe").focus();
+    }
+    async function find(game) {
+      target.textContent = t("library.loading");
+      const reply = await api("steam", game ? {id:game.id} : {query:state.query});
+      if (token !== revision || state.view !== "library") return;
+      const candidates = reply.items || [];
+      target.textContent = !reply.ok ? t("v5.unavailable") : !candidates.length ? t("library.emptyTitle") : "";
+      if (game && candidates.length === 1) return fill(game.name,candidates[0],game.id);
+      for (const result of candidates) {
+        if (game) choice(result, () => fill(game.name,result,game.id));
+        else choice(result.name + " · " + result.id, () => find(result));
+      }
+      if (game) choice("SteamDB ↗", () => api("open_url","https://steamdb.info/app/"+game.id+"/config/"));
+      if (!candidates.length || game) actions();
+    }
+    function actions() {
+      choice(t("v5.steam"), () => find());
+      choice(t("process.title"), () => fill(state.query,""));
+    }
+    actions();
+  }
+
   function emptyMessage() {
+    if ($("#storeSearch")?.append) suggest();
     const defaults = { favorites: "empty.favorites", recents: "empty.recent" };
     const title = defaults[state.tab] ?? (state.query ? "library.emptyTitle" : "empty.library");
     $("#gridEmpty h3").textContent = t(title);
@@ -79,12 +124,12 @@ export function library(ctx) {
     const request = ++revision;
     const offset = reset ? 0 : state.items.length;
     state.loading = true;
-    const response = await api("search_games", state.query, state.tab, offset, PAGE_SIZE);
+    const response = await api("search_games", state.query, state.tab, offset, state.settings.eco ? 24 : PAGE_SIZE);
     if (request !== revision) return;
     state.loading = false;
     const entries = Array.isArray(response.items) ? response.items : [];
     state.hasMore = entries.length > 0 && !!response.hasMore;
-    const markup = entries.map(game => card(game, state.favorites.has(String(game.id)),
+    const markup = entries.map(game => card(state.settings.eco ? {...game, portrait:null,icon:null} : game, state.favorites.has(String(game.id)),
       !game.exe && isLive(game), t)).join("");
     if (reset) {
       state.items = entries;
@@ -138,7 +183,7 @@ export function library(ctx) {
   }
 
   function showDetails(game) {
-    const art = game.steam && game.banner;
+    const art = !state.settings.eco && game.steam && game.banner;
     const id = e(game.id);
     const starred = state.favorites.has(String(game.id));
     const live = isLive(game);
@@ -148,7 +193,7 @@ export function library(ctx) {
       <button class="modal-close" aria-label="${t("common.close")}">${icon("close")}</button>
       <div class="detail-hero${art ? "" : " no-art"}">
         <div class="detail-id">
-          <div class="detail-icon">${game.icon ? picture(game.icon) : `<span class="card-init" style="--hue:${hue(game.name)}">${e(initials(game.name))}</span>`}</div>
+          <div class="detail-icon">${!state.settings.eco && game.icon ? picture(game.icon) : `<span class="card-init" style="--hue:${hue(game.name)}">${e(initials(game.name))}</span>`}</div>
           <div class="detail-titles">
             <div class="detail-name" id="detailTitle">${e(game.name)}</div>
             <div class="detail-badges">
@@ -231,7 +276,7 @@ export function library(ctx) {
     const row = $("#recentRow");
     row.innerHTML = state.recents.slice(0, 12).map(game => `<div class="recent-card" role="button"
         tabindex="0" data-recent="${e(game.id)}">
-      <div class="recent-art">${picture(game.icon || game.banner)}</div>
+      <div class="recent-art">${picture(!state.settings.eco && (game.icon || game.banner))}</div>
       <div style="min-width:0"><div class="recent-name">${e(game.name)}</div>
         <div class="recent-sub">${e(game.exe || "App ID " + String(game.id).slice(-6))}</div></div>
     </div>`).join("") || `<div class="empty-inline">${t("empty.recent")}</div>`;
@@ -290,5 +335,6 @@ export function library(ctx) {
   }
 
   return { bind, syncButtons, recents, setRecents, refreshRecents, quickLaunch, showDetails,
+    release() { ++revision; host.clearTimeout(pendingQuery); state.items = []; state.loading = false; grid.innerHTML = ""; },
     fetchPage, openTab, cancelDetails() { openRequest++; } };
 }
