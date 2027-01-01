@@ -28,7 +28,9 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilder
 
 pub const HOME: &str = "https://orbs.localhost/";
 
-pub(super) enum Ui {
+pub(crate) enum Ui {
+    Progress(u64),
+    Install(crate::updates::Package),
     Incoming(Request),
     Reply(u64, Value),
 }
@@ -149,6 +151,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let window = windows::create(&events, &app.profile.settings)?;
     let (context, web) = browser(&window, &dir, events.create_proxy())?;
     let (sender, handle) = dispatch(app, events.create_proxy())?;
+    let updater = crate::updates::worker(events.create_proxy());
+    let mut installation = None;
     let mut worker = Some(handle);
     let mut decoration = neon::Decoration::default();
     window.set_visible(true);
@@ -158,6 +162,29 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _keep_alive = &context;
         *flow = ControlFlow::Wait;
         match event {
+            Event::UserEvent(Ui::Progress(n))=>{let _=web.evaluate_script(&format!("window.orbsProgress?.({n})"));}
+            Event::UserEvent(Ui::Incoming(message)) if message.method==Action::Healthy=>{
+                crate::updates::healthy();
+                reply(&web,message.id,serde_json::json!({"ok":true,"recovery":std::env::var_os("ORBS_RECOVERY").is_some()}));
+            }
+            Event::UserEvent(Ui::Incoming(message)) if matches!(message.method,Action::Updates|Action::Download|Action::ApplyUpdate)=>{
+                let id=message.id;
+                if updater.try_send(message).is_err(){reply(&web,id,failure("busy"));}
+            }
+            Event::UserEvent(Ui::Install(package))=>{
+                installation=Some(package);
+                window.set_visible(false);
+                let actual=window.inner_size();
+                let size=(!window.is_maximized() && actual.width>0 && actual.height>0).then(||actual.to_logical::<u32>(window.scale_factor()));
+                let _=sender.send(Work::Exit(size));
+                if let Some(handle)=worker.take(){let _=handle.join();}
+                *flow=ControlFlow::Exit;
+            }
+            Event::LoopDestroyed=>{
+                if let Some(package)=installation.take(){
+                    if let Err(error)=crate::updates::install(package){windows::startup_error(&error.to_string());}
+                }
+            }
             Event::UserEvent(Ui::Incoming(message)) if message.method == Action::Ears => {
                 decoration.configure(message.first(), &window);
                 reply(&web, message.id, serde_json::json!({"ok":true}));

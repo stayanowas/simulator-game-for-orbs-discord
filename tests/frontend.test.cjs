@@ -743,3 +743,24 @@ test("localized v5 controls and timer tokens", () => {
   }
   assert.equal(new Set(["fr","en","tr","es","it","de","pt","id","nl","pl"].map(l=>translate(l,"lang.name"))).size,10);
 });
+
+test("missing executable uses Steam ID and fills without starting anything", async () => {
+  const calls = [];
+  const app = harness({api:{steam:query=>{calls.push(query);return {ok:true,items:["bin/example.exe"]}}}});
+  app.state.view = "library";
+  await app.library.showDetails({id:"41",name:"Sample",steam:"2871440"},true);
+  assert.deepEqual(calls,[{id:2871440}]);
+  assert.equal(app.getNode("#pName").value,"Sample");
+  assert.equal(app.getNode("#pExe").value,"bin/example.exe");
+});
+
+test("missing Steam ID searches the title and ignores closed dialog results", async () => {
+  let query, finish;
+  const app=harness({api:{steam:q=>{query=q;return new Promise(resolve=>{finish=resolve})}}});
+  const result=app.library.showDetails({id:"88",name:"Example Title"},true);
+  app.modal.close();
+  finish({ok:true,items:[{name:"Other",id:12}]});
+  await result;
+  assert.deepEqual(query,{query:"Example Title"});
+  assert.equal(app.getNode("#pExe").value,"");
+});

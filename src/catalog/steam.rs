@@ -74,3 +74,10 @@ fn windows_paths() {
     let entries = json!([{"executable":"Win64\\Orbs.exe"},{"executable":"../bad.exe"},{"executable":"run.exe","config":{"oslist":"linux"}}]);
     assert_eq!(routes(&entries), vec![json!("Win64/Orbs.exe")]);
 }
+
+#[test]
+#[ignore = "Live SteamCMD lookup for the Windows launch path"]
+fn squeakross_lookup() {
+    let result = steam(&json!({"id":2871440}));
+    assert_eq!(result["items"], json!(["Squeakross.exe"]));
+}

@@ -1,5 +1,6 @@
 import { studio } from "./studio.js";
 const options = {
+  checkOnStart:"auto_update_check",
   saver: "eco", neon: "ears",
   optMotion: "reduced_motion",
   optStartup: "start_with_windows",
@@ -13,7 +14,7 @@ export function settings(ctx) {
 
   const editor = studio(ctx,save);
   function renderControls() {
-    const values = { ears: true, show_fake_window: true, ...state.settings };
+    const values = { auto_update_check:true, ears: true, show_fake_window: true, ...state.settings };
     const accent = values.accent || "blurple";
     doc.body.className = "accent-" + accent;
     doc.body.classList.toggle("reduced-motion", !!values.reduced_motion);

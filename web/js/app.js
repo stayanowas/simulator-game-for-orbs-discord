@@ -1,5 +1,6 @@
 // Point d’entrée WebView2. Les modules partagent un état par fenêtre et
 // reçoivent leurs dépendances au démarrage. Aucun accès direct au disque.
+import { updates } from "./updates.js";
 import { connect } from "./bridge.js";
 import { translate } from "./i18n.js";
 import { guard, imageFailure, uiTools } from "./ui.js";
@@ -122,6 +123,7 @@ export function createApp(doc, host, api, translator = translate) {
     splash.classList.add("done");
     host.setTimeout(() => splash.remove(), 500);
     state.ready = true;
+    return !!response.ok;
   }
 
   async function start() {
@@ -130,8 +132,9 @@ export function createApp(doc, host, api, translator = translate) {
     ctx.settings.bind();
     ctx.custom.bind();
     $("#quickRefresh").onclick = $("#refreshBtn").onclick = refresh;
-    await boot();
+    if (!await boot()) return;
     mountWallpaper(ctx);
+    updates(ctx);
     let statusJob, clockJob;
     ctx.heartbeat = () => {
       host.clearInterval?.(statusJob);

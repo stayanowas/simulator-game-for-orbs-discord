@@ -1,4 +1,19 @@
-# Orbs 5.0.0
+# Orbs 5.1.0
+
+### Mises à jour depuis Orbs
+
+La v5.0.0 ne contient pas le gestionnaire de mises à jour. Pour passer à la v5.1, ferme Orbs et lance le nouvel exécutable depuis un dossier où ton compte peut écrire. Les liens GitHub de cette page pointent vers la dernière version publique, qui peut différer des sources de cette branche.
+
+Dans **Réglages → Mises à jour**, sélectionne Stable ou Beta. Orbs consulte les versions publiques au démarrage puis toutes les six heures. Tu peux désactiver ce contrôle ou le lancer manuellement. Le canal Beta inclut les préversions. Revenir au canal Stable ne rétrograde pas l’application.
+
+Quand une nouvelle version apparaît, choisis **Télécharger** puis **Installer et redémarrer**. Termine tes sessions avant le redémarrage. Orbs vérifie la taille et le SHA-256 fournis par GitHub pour Orbs.exe. Une copie de secours reste à côté du programme. Si le nouveau processus quitte avant de confirmer l’ouverture de son interface ou ne confirme pas dans les 40 secondes, Orbs tente de restaurer la copie précédente. Cette protection ne couvre pas les pannes ultérieures.
+
+Pour diffuser les prochaines versions, augmente la version Cargo, publie un tag de type v5.2.0 ou v5.2.0-beta.1 et joins Orbs.exe à la release GitHub correspondante. Coche la case préversion pour une bêta.
+
+### Recherche Steam
+
+Clique sur le badge **aucun exe · Steam** d’une carte ou sur **Chercher sur Steam** dans sa fiche. Orbs utilise le numéro Steam du jeu si disponible. Sinon, il propose les titres trouvés. Choisis ensuite l’exécutable si plusieurs sont proposés. Le formulaire ne démarre rien automatiquement.
+
 
 Pour compiler Orbs v5 sur Windows x64, utilise `cargo build --release --locked` et ouvre `target/release/Orbs.exe`.
 

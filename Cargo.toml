@@ -2,7 +2,7 @@
 # à l’affichage dans l’interface et dans les rapports de diagnostic.
 [package]
 name = "orbs"
-version = "5.0.0"
+version = "5.1.0"
 edition = "2024"
 publish = false
 description = "Orbs — Discord Activity Studio for Windows"
@@ -23,6 +23,7 @@ regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+semver = "1"
 tao = "0.34"
 unicode-normalization = "0.1"
 ureq = { version = "2.12", default-features = false, features = ["json", "native-tls", "gzip"] }
