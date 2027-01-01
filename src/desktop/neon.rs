@@ -135,7 +135,7 @@ impl Decoration {
         let mut r = RECT::default();
         // SAFETY: valid owner and stack rectangle; all work stays on the Tao thread.
         if unsafe {
-            IsZoomed(parent) != 0 || IsIconic(parent) != 0 || GetWindowRect(parent, &mut r) == 0
+            IsWindowVisible(parent) == 0 || IsZoomed(parent) != 0 || IsIconic(parent) != 0 || GetWindowRect(parent, &mut r) == 0
         } {
             return self.clear();
         }

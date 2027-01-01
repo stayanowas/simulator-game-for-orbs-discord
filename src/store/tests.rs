@@ -186,7 +186,7 @@ fn studio_validates_preferences() {
     let dir = Profile::new();
     let mut store = dir.open();
     let changes =
-        json!({"lang":"pl","eco":true,"tone":"#ba1100","depth":74,"direction":300,"ears":false});
+        json!({"close_to_tray":false,"lang":"pl","eco":true,"tone":"#ba1100","depth":74,"direction":300,"ears":false});
     store.save_settings(&changes);
     store.save_settings(&json!({"lang":"invalid","depth":999,"tone":"red","direction":-1}));
     let restored = dir.open();

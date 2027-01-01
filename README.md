@@ -1,4 +1,6 @@
-# Orbs 5.1.0
+# Orbs 5.1.1
+
+La croix et Alt+F4 masquent Orbs près de l’horloge. Clique sur son icône pour le rouvrir ou fais un clic droit pour quitter. Désactive « Réduire près de l’horloge à la fermeture » dans Réglages pour fermer directement.
 
 ### Mises à jour depuis Orbs
 
