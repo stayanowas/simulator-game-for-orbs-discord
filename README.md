@@ -1,3 +1,13 @@
+<img src="web/assets/icon-256.png" width="88" align="right" alt="Logo Orbs">
+
+**Discord Activity Studio pour Windows x64**
+
+[**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
+
+[**Rejoindre le serveur Discord d’Orbs**](https://discord.gg/FRFcvUtjAu)
+
+[Français](#français) · [English](#english) · [Guide du code](#guide-du-code)
+
 # Orbs 5.1.1
 
 La croix et Alt+F4 masquent Orbs près de l’horloge. Clique sur son icône pour le rouvrir ou fais un clic droit pour quitter. Désactive « Réduire près de l’horloge à la fermeture » dans Réglages pour fermer directement.
@@ -22,17 +32,6 @@ Pour compiler Orbs v5 sur Windows x64, utilise `cargo build --release --locked` 
 Dans **Réglages**, le mode léger réduit les mises à jour et suspend les illustrations, les effets et les oreilles. Les dix langues et les deux couleurs du thème se règlent sous **Apparence**. Laisse un peu de place au-dessus et sur les côtés pour voir les oreilles et les moustaches animées. L’option **Animations réduites** les garde fixes. Les bords et les angles permettent de redimensionner la fenêtre.
 
 Quand la bibliothèque ne trouve rien, **Chercher sur Steam** transmet la recherche à la boutique Steam. Après sélection, Orbs demande les métadonnées publiques de cet identifiant à SteamCMD.net. Le formulaire reste modifiable et aucun fichier de jeu n’est téléchargé.
-
-
-<img src="web/assets/icon-256.png" width="88" align="right" alt="Logo Orbs">
-
-**Discord Activity Studio pour Windows x64**
-
-[**Télécharger Orbs.exe**](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs.exe) · [Dossier complet avec EXE et sources](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases/latest/download/Orbs-complet-Windows-x64.zip) · [Toutes les versions](https://github.com/stayanowas/simulator-game-for-orbs-discord/releases)
-
-[**Rejoindre le serveur Discord d’Orbs**](https://discord.gg/FRFcvUtjAu)
-
-[Français](#français) · [English](#english) · [Guide du code](#guide-du-code)
 
 ## Français
 
