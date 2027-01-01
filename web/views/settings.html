@@ -6,6 +6,23 @@
     </div>
   </div>
 
+  <div class="panel settings-panel" id="updates">
+    <div class="setting-row">
+      <div class="setting-text">
+        <h3 class="panel-title" data-i18n="update.title"></h3>
+        <div class="setting-desc" data-i18n="update.auto"></div>
+      </div>
+      <label class="switch"><input id="checkOnStart" type="checkbox" data-i18n-title="update.auto"><span></span></label>
+    </div>
+    <div class="update-row">
+      <select id="track" data-i18n-title="update.channel"><option value="stable">Stable</option><option value="beta">Beta</option></select>
+      <button type="button" class="btn btn--ghost" id="checkRelease" data-i18n="update.check"></button>
+      <button type="button" class="btn btn--primary hidden" id="getRelease"></button>
+      <span role="status" id="updateStatus"></span>
+    </div>
+    <progress id="downloadProgress" class="hidden" max="100" value="0"></progress>
+    <details id="changes"><summary data-i18n="update.history"></summary><div id="notes"></div></details>
+  </div>
   <div class="panel settings-panel"><div class="setting-row"><div class="setting-text"><div class="setting-name" data-i18n="v5.eco"></div><div class="setting-desc" data-i18n="v5.ecoHelp"></div></div><label class="switch"><input id="saver" type="checkbox" data-i18n-title="v5.eco"><span></span></label></div></div>
   <div class="panel settings-panel">
     <h3 class="panel-title" data-i18n="settings.appearance">Apparence</h3>

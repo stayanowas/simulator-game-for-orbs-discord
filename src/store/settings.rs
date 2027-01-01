@@ -28,7 +28,7 @@ pub(super) fn set_startup(enabled: bool) -> io::Result<()> {
 
 pub(super) fn defaults() -> Value {
     json!({
-        "eco":false, "ears":true, "fade":false, "tone":"#5865f2", "finish":"#fa82b1", "depth":40, "direction":110, "opacity":53,
+        "auto_update_check":true, "beta":false, "eco":false, "ears":true, "fade":false, "tone":"#5865f2", "finish":"#fa82b1", "depth":40, "direction":110, "opacity":53,
         "lang": "fr", "accent": "blurple", "default_method": "rpc",
         "start_with_windows": false, "show_fake_window": true,
         "auto_refresh": true, "reduced_motion": false, "onboarded": false,

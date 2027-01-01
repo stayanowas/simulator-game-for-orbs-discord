@@ -14,7 +14,7 @@ export function connect(host, timeout = 30_000) {
   function call(method, ...args) {
     const id = next++;
     return new Promise(resolve => {
-      const expiration = host.setTimeout(() => reply(id, { ok: false, code: "timeout" }), timeout);
+      const expiration = host.setTimeout(() => reply(id, { ok: false, code: "timeout" }), method === "download" ? 420_000 : timeout);
       waiting.set(id, result => {
         host.clearTimeout(expiration);
         resolve(result ?? { ok: false, code: "invalid_response" });

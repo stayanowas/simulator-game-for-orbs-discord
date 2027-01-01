@@ -35,3 +35,16 @@ body .btn--primary {background:var(--accent);color:var(--ink)}
 body.economy::before,.economy :is(#appWallpaper,.hero-grid,.hero-glow,.floating-card,.card-veil){display:none}
 .economy .card-cover {height:90px;aspect-ratio:auto;background:var(--bg-2)}
 .economy .card-init {font-size:19px}
+
+button.card-exe.none {cursor:pointer;pointer-events:auto;z-index:5}
+button.card-exe.none:hover,button.card-exe.none:focus-visible {background:var(--panel);outline:1px solid currentColor}
+#detailSteam {display:flex;flex-wrap:wrap;gap:7px;max-height:180px;overflow:auto;margin-top:12px}
+#detailSteam button {white-space:normal;height:auto;min-height:36px;overflow-wrap:anywhere}
+
+.update-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-bottom:10px}
+#track{color-scheme:dark;background:var(--bg);color:var(--text);padding:9px;border-radius:8px;border:1px solid var(--line-strong)}
+#updateStatus,#changes{color:var(--text-2);font-size:13px}
+#changes{padding:10px 0 14px}
+#changes summary{cursor:pointer}
+#notes{max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#downloadProgress{width:100%;accent-color:var(--accent)}

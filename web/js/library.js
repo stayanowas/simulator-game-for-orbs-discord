@@ -23,7 +23,7 @@ function card(game, favorite, active, t) {
       <button class="card-play${active ? " is-running" : ""}" data-play="${id}" title="${action}">
         ${icon(active ? "stop" : "play")}
       </button>
-      <span class="card-exe${game.exe ? "" : " none"}">${e(game.exe || t("card.noExe"))}</span>
+      ${game.exe ? `<span class="card-exe">${e(game.exe)}</span>` : `<button type="button" class="card-exe none" data-lookup="${id}" title="${e(t("v5.steam"))}">${e(t("card.noExe"))} · Steam ↗</button>`}
     </div>
     <div class="card-info"><div class="card-name">${name}</div><div class="card-sub">${e(detail)}</div></div>
   </article>`;
@@ -65,10 +65,11 @@ export function library(ctx) {
     }
   }
 
-  function suggest() {
-    const target = $("#storeSearch");
+  function suggest(item = null, dialog = null) {
+    const target = $(item ? "#detailSteam" : "#storeSearch");
+    const query = item?.name || state.query;
     target.replaceChildren?.();
-    if (state.tab !== "all" || !state.query) return;
+    if (!item && (state.tab !== "all" || !query)) return;
     const token = revision;
     function choice(title, callback) {
       const button = ctx.doc.createElement("button");
@@ -90,8 +91,8 @@ export function library(ctx) {
     }
     async function find(game) {
       target.textContent = t("library.loading");
-      const reply = await api("steam", game ? {id:game.id} : {query:state.query});
-      if (token !== revision || state.view !== "library") return;
+      const reply = await api("steam", game ? {id:game.id} : {query});
+      if (dialog ? modal.current !== dialog : token !== revision || state.view !== "library") return;
       const candidates = reply.items || [];
       target.textContent = !reply.ok ? t("v5.unavailable") : !candidates.length ? t("library.emptyTitle") : "";
       if (game && candidates.length === 1) return fill(game.name,candidates[0],game.id);
@@ -104,9 +105,11 @@ export function library(ctx) {
     }
     function actions() {
       choice(t("v5.steam"), () => find());
-      choice(t("process.title"), () => fill(state.query,""));
+      choice(t("process.title"), () => fill(query,""));
     }
-    actions();
+    if (!item) return actions();
+    const id = Number(item.steam);
+    return find(Number.isSafeInteger(id) && id > 0 ? {id, name:item.name} : null);
   }
 
   function emptyMessage() {
@@ -182,7 +185,7 @@ export function library(ctx) {
     toast(t(selected ? "toast.fav" : "toast.unfav"));
   }
 
-  function showDetails(game) {
+  function showDetails(game, lookup = false) {
     const art = !state.settings.eco && game.steam && game.banner;
     const id = e(game.id);
     const starred = state.favorites.has(String(game.id));
@@ -215,6 +218,7 @@ export function library(ctx) {
           </button>
           <button class="iconbtn${starred ? " is-fav" : ""}" id="mFav" data-fav="${id}" title="${t("detail.fav")}" aria-pressed="${starred}">${icon("star")}</button>
         </div>
+        ${game.exe ? "" : `<div id="detailSteam" aria-live="polite"><button type="button" class="btn btn--ghost" id="steamFind">${icon("search")} ${t("v5.steam")}</button></div>`}
         <p class="detail-hint">${game.exe ? `${t("detail.exe")} · <b>${e(game.exe)}</b> — ${t("detail.hint")}`
           : t(game.sessionOnly ? "detail.presence" : "detail.noExe")}</p>
       </div>
@@ -241,6 +245,10 @@ export function library(ctx) {
       $("#mLaunch").onclick = () => action("process");
     }
     $("#mPresence").onclick = () => action("rpc");
+    if (!game.exe) {
+      $("#steamFind").onclick = () => suggest(game, dialog);
+      if (lookup) return suggest(game, dialog);
+    }
   }
 
   async function details(item, recent = false) {
@@ -323,6 +331,11 @@ export function library(ctx) {
       const button = event.target.closest("button");
       if (!button) return details(byId(event.target.closest("[data-id]")?.dataset.id));
       if (button.disabled) return;
+      if (button.dataset.lookup) {
+        const game = byId(button.dataset.lookup);
+        if (game) { ++openRequest; return showDetails(game, true); }
+        return;
+      }
       const task = button.dataset.fav ? () => favorite(button.dataset.fav) : () => quickLaunch(button.dataset.play);
       return guard(() => [button], task)();
     };

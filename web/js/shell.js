@@ -71,6 +71,7 @@ export function shell(ctx) {
 
   function refreshLocale() {
     localize(doc, t);
+    ctx.updateLabels?.();
     badges();
     navigation();
     ctx.activity.render();

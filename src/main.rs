@@ -10,6 +10,7 @@ mod rpc;
 #[cfg(test)]
 mod site_tests;
 mod store;
+mod updates;
 
 fn main() {
     if let Err(error) = desktop::run() {
