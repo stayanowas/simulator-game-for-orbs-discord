@@ -2,6 +2,7 @@
 //! d'état dans l'ordre et deux lecteurs indépendants servent les opérations
 //! potentiellement lentes. L'interface n'attend jamais un téléchargement.
 mod assets;
+mod tray;
 mod neon;
 pub mod windows;
 use crate::{
@@ -29,6 +30,7 @@ use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder, WebViewBuilder
 pub const HOME: &str = "https://orbs.localhost/";
 
 pub(crate) enum Ui {
+    Restore, TrayMenu, ExitTray,
     Progress(u64),
     Install(crate::updates::Package),
     Incoming(Request),
@@ -150,6 +152,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let events = EventLoopBuilder::<Ui>::with_user_event().build();
     let window = windows::create(&events, &app.profile.settings)?;
     let (context, web) = browser(&window, &dir, events.create_proxy())?;
+    let mut prefs=app.profile.settings.clone();
+    let proxy=events.create_proxy();
+    let mut tray=tray::Tray::new(&window,proxy.clone());
     let (sender, handle) = dispatch(app, events.create_proxy())?;
     let updater = crate::updates::worker(events.create_proxy());
     let mut installation = None;
@@ -181,6 +186,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 *flow=ControlFlow::Exit;
             }
             Event::LoopDestroyed=>{
+                tray.remove();
                 if let Some(package)=installation.take(){
                     if let Err(error)=crate::updates::install(package){windows::startup_error(&error.to_string());}
                 }
@@ -194,7 +200,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 ..
             } => decoration.refresh(&window),
             Event::MainEventsCleared => decoration.tick(&window),
-            Event::UserEvent(Ui::Reply(id, data)) => reply(&web, id, data),
+            Event::UserEvent(Ui::Reply(id, data)) => {
+                if data["settings"]["close_to_tray"].is_boolean(){prefs=data["settings"].clone();}
+                reply(&web, id, data);
+            }
+            Event::UserEvent(Ui::Restore)=>{tray.restore(&window);decoration.refresh(&window);}
+            Event::UserEvent(Ui::TrayMenu)=>{
+                match tray.menu(prefs["lang"].as_str().unwrap_or("fr")){
+                    1=>{tray.restore(&window);decoration.refresh(&window);}
+                    2=>{let _=proxy.send_event(Ui::ExitTray);}
+                    _=>{}
+                }
+            }
             Event::UserEvent(Ui::Incoming(request)) if request.method == Action::Window => {
                 reply(&web, request.id, windows::action(&window, request.text()));
             }
@@ -204,7 +221,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     reply(&web, id, failure("unavailable"));
                 }
             }
-            Event::UserEvent(Ui::Incoming(_))
+            Event::UserEvent(Ui::Incoming(_)) | Event::WindowEvent {event:WindowEvent::CloseRequested,..}
+                if prefs["close_to_tray"].as_bool().unwrap_or(true) && tray.hide(&window) => {
+                    decoration.refresh(&window);
+                }
+            Event::UserEvent(Ui::ExitTray) | Event::UserEvent(Ui::Incoming(_))
             | Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..

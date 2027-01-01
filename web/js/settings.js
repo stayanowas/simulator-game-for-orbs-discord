@@ -1,5 +1,6 @@
 import { studio } from "./studio.js";
 const options = {
+  optTray:"close_to_tray",
   checkOnStart:"auto_update_check",
   saver: "eco", neon: "ears",
   optMotion: "reduced_motion",
@@ -14,7 +15,7 @@ export function settings(ctx) {
 
   const editor = studio(ctx,save);
   function renderControls() {
-    const values = { auto_update_check:true, ears: true, show_fake_window: true, ...state.settings };
+    const values = { close_to_tray:true, auto_update_check:true, ears: true, show_fake_window: true, ...state.settings };
     const accent = values.accent || "blurple";
     doc.body.className = "accent-" + accent;
     doc.body.classList.toggle("reduced-motion", !!values.reduced_motion);
